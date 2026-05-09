@@ -1,0 +1,17 @@
+{
+  "uuid": "a4f1a98d-9fc9-4fd5-8bdb-73e7d3d45fc1",
+  "shortName": "Pitch Count",
+  "longName": "Baseball Pitch Count",
+  "companyName": "Niall Keleher",
+  "versionLabel": "1.0",
+  "sdkVersion": "3",
+  "targetPlatforms": ["basalt"],
+  "watchapp": {
+    "watchface": false
+  },
+  "appKeys": {},
+  "resources": {
+    "media": []
+  },
+  "capabilities": []
+}
