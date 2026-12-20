@@ -84,6 +84,11 @@ function scheduleRetry() {
 // One client for sends and one for the long-poll, so a held poll never holds
 // up a pitch.
 const clients = {};
+// The runtime closes its phone channel when its last client closes, and a
+// new channel opened while the old one is busy throws "not writable" where
+// no catch can reach. An idle client, never closed, keeps the channel open
+// while the two lanes are dropped and remade.
+let keeper;
 // A send gives up soon, so a relay that's gone shows as No signal; a poll
 // waits out the relay's hold.
 const TIMEOUT_MS = { send: 10000, poll: (POLL_WAIT_S + 10) * 1000 };
@@ -109,6 +114,7 @@ function request(lane, method, path, body) {
 		}
 		try {
 			const io = device.network.http;
+			keeper ??= new io.io({ ...io, host: HOST, port: PORT });
 			clients[lane] ??= new io.io({ ...io, host: HOST, port: PORT, onError: fail });
 			const out = body ? ArrayBuffer.fromString(JSON.stringify(body)) : null;
 			const headers = new Map();
