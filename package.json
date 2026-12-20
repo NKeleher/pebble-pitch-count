@@ -1,0 +1,318 @@
+{
+  "name": "pitch-count",
+  "author": "Niall Keleher",
+  "version": "1.0.0",
+  "private": true,
+  "keywords": [
+    "pebble-app"
+  ],
+  "dependencies": {},
+  "pebble": {
+    "sdkVersion": "3",
+    "targetPlatforms": [
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "enableMultiJS": true,
+    "capabilities": [],
+    "displayName": "Dugout Relief",
+    "uuid": "a4f1a98d-9fc9-4fd5-8bdb-73e7d3d45fc1",
+    "watchapp": {
+      "watchface": false,
+      "hiddenApp": false,
+      "onlyShownOnCommunication": false
+    },
+    "resources": {
+      "media": [
+        {
+          "type": "font",
+          "name": "COUNT_FONT_72",
+          "file": "fonts/BigShouldersDisplay-ExtraBold-digits.ttf",
+          "characterRegex": "[0-9]",
+          "targetPlatforms": [
+            "basalt",
+            "chalk",
+            "diorite",
+            "flint"
+          ]
+        },
+        {
+          "type": "font",
+          "name": "COUNT_FONT_100",
+          "file": "fonts/BigShouldersDisplay-ExtraBold-digits.ttf",
+          "characterRegex": "[0-9]",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "ACTION_BALL",
+          "file": "images/action_ball.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "diorite",
+            "emery",
+            "flint"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "ACTION_STRIKE",
+          "file": "images/action_strike.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "diorite",
+            "emery",
+            "flint"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "ACTION_FOUL",
+          "file": "images/action_foul.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "diorite",
+            "emery",
+            "flint"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_100_0",
+          "file": "images/digits/digit_100_0.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_100_1",
+          "file": "images/digits/digit_100_1.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_100_2",
+          "file": "images/digits/digit_100_2.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_100_3",
+          "file": "images/digits/digit_100_3.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_100_4",
+          "file": "images/digits/digit_100_4.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_100_5",
+          "file": "images/digits/digit_100_5.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_100_6",
+          "file": "images/digits/digit_100_6.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_100_7",
+          "file": "images/digits/digit_100_7.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_100_8",
+          "file": "images/digits/digit_100_8.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_100_9",
+          "file": "images/digits/digit_100_9.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "emery",
+            "gabbro"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_72_0",
+          "file": "images/digits/digit_72_0.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "chalk"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_72_1",
+          "file": "images/digits/digit_72_1.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "chalk"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_72_2",
+          "file": "images/digits/digit_72_2.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "chalk"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_72_3",
+          "file": "images/digits/digit_72_3.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "chalk"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_72_4",
+          "file": "images/digits/digit_72_4.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "chalk"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_72_5",
+          "file": "images/digits/digit_72_5.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "chalk"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_72_6",
+          "file": "images/digits/digit_72_6.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "chalk"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_72_7",
+          "file": "images/digits/digit_72_7.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "chalk"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_72_8",
+          "file": "images/digits/digit_72_8.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "chalk"
+          ]
+        },
+        {
+          "type": "bitmap",
+          "name": "DIGIT_72_9",
+          "file": "images/digits/digit_72_9.png",
+          "memoryFormat": "Smallest",
+          "targetPlatforms": [
+            "basalt",
+            "chalk"
+          ]
+        }
+      ]
+    },
+    "messageKeys": [
+      "Seq",
+      "Link",
+      "Total",
+      "Acked",
+      "Count",
+      "BatterFirst",
+      "Name",
+      "Limit",
+      "Bands",
+      "Sport",
+      "TapCount",
+      "Ticks",
+      "PitcherNo"
+    ],
+    "usesPermissions": [
+      "LocalNetwork",
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "dugoutrelief.com"
+          ]
+        }
+      }
+    ]
+  }
+}
