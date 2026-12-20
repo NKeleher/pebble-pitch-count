@@ -57,3 +57,4 @@ dkms.conf
 node_modules/
 build/
 .lock-waf*
+src/c/mc.ffi.c
