@@ -1,0 +1,50 @@
+{
+ "include": [
+  "$(MODDABLE)/examples/manifest_mod.json",
+  "$(MODDABLE)/examples/manifest_typings.json"
+ ],
+ "modules": {
+  "*": "./main"
+ },
+ "resources": {
+  "*-alpha": [
+   {
+    "source": "./assets/BigShoulders",
+    "size": 100,
+    "blocks": [
+     "Basic Latin"
+    ]
+   }
+  ]
+ },
+ "ffi": {
+  "sources": [
+   "../c/natives.c"
+  ],
+  "functions": {
+   "light_color": {
+    "arguments": [
+     "uint32_t"
+    ],
+    "returns": "void"
+   },
+   "quiet_time": {
+    "arguments": [],
+    "returns": "int32_t"
+   },
+   "glance_put": {
+    "arguments": [
+     "uint32_t",
+     "uint32_t"
+    ],
+    "returns": "void"
+   },
+   "glance_show": {
+    "arguments": [
+     "uint32_t"
+    ],
+    "returns": "void"
+   }
+  }
+ }
+}

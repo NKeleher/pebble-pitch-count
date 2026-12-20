@@ -1,0 +1,43 @@
+{
+  "name": "dugout-relief-alloy-spike",
+  "author": "Dugout Relief",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {
+    "@moddable/pebbleproxy": "^0.2.2"
+  },
+  "pebble": {
+    "displayName": "Alloy spike",
+    "uuid": "b54cd12e-d2f3-42a2-b9c3-f8bfbc17b5c8",
+    "projectType": "moddable",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "emery",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "messageKeys": [
+      "dummy"
+    ],
+    "resources": {
+      "media": []
+    },
+    "usesPermissions": [
+      "LocalNetwork",
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "dugoutrelief.com"
+          ]
+        }
+      }
+    ]
+  }
+}
