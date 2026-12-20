@@ -1036,6 +1036,13 @@ static void touch_handler(const TouchEvent *e, void *ctx) {
     GPoint at = GPoint(e->x, e->y);
     switch (e->type) {
     case TouchEvent_Touchdown:
+        // A tap on a dark screen (a notification took the light, say) only
+        // wakes it; it never counts.
+        if (!light_is_on()) {
+            light_enable(true);
+            s_touching = false;
+            break;
+        }
         s_touching = true;
         s_touch_start = at;
         s_touch_ms = now_ms();
@@ -1103,6 +1110,10 @@ static void glance_reload(AppGlanceReloadSession *session, size_t limit, void *c
 }
 
 static void window_load(Window *w) {
+    // The light stays on for the whole game: a coach glances between pitches,
+    // and a dark screen means a press or tap just to read it. Back to the
+    // watch's own timeout when the app closes.
+    light_enable(true);
 #if defined(PBL_COLOR)
 #if PBL_DISPLAY_WIDTH >= 190
     static const uint32_t DIGIT[10] = { RESOURCE_ID_DIGIT_100_0, RESOURCE_ID_DIGIT_100_1, RESOURCE_ID_DIGIT_100_2,
@@ -1162,6 +1173,7 @@ static void window_unload(Window *w) {
     for (int i = 0; i < 10; i++) { gbitmap_destroy(s_digit[i]); s_digit[i] = NULL; }
 #endif
     light_calm();
+    light_enable(false);
     app_glance_reload(glance_reload, NULL);
     layer_destroy(s_canvas);
     s_canvas = NULL;
