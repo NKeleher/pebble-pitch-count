@@ -48,8 +48,10 @@ const heard = () => game.pitcher.limit > 0; // Dugout Relief has told us about t
 function sentence(tight) {
 	const finish = tight ? "Finish batter" : "Finish the batter";
 	const p = game.play, pr = game.pitcher;
+	if (link.code) return [`Code ${link.code.slice(0, 3)} ${link.code.slice(3)}`, "Dugout Relief Settings", TONE.NORMAL];
 	if (p.batting) return ["We're batting", "Select: we field", TONE.NORMAL];
 	if (!heard()) return ["Open Dugout Relief", "for limits", TONE.NORMAL];
+	if (!link.live) return ["Start the game", "in Dugout Relief", TONE.NORMAL];
 	if (pr.sport === SPORT.SOFTBALL) {
 		const left = pr.limit - p.inningsPitched;
 		if (left <= 0) return ["At the limit", "Finish the inning", TONE.ERROR];
@@ -69,7 +71,8 @@ function sentence(tight) {
 // that's the account feature.
 function statusWords() {
 	if (link.state === link.STATE.OFFLINE) return "No signal"; // how many wait shows under the count
-	if (link.state === link.STATE.WAITING) return heard() ? "Connecting" : "Not linked";
+	if (link.code || (link.state === link.STATE.WAITING && !heard())) return "Not linked";
+	if (link.state === link.STATE.WAITING) return "Connecting";
 	if (link.waiting()) return "Sending";
 	return Natives.quiet_time() ? "Quiet Time" : "Up to date";
 }
@@ -78,7 +81,7 @@ function statusWords() {
 // 4m ago". Said when the link is down, or a change has been on its way for a
 // minute. null when there's nothing to say.
 function waitingWords() {
-	if (!link.waiting()) return null;
+	if (!link.waiting() || !link.linked()) return null;
 	const age = link.appTime ? Math.floor((Date.now() - link.appTime) / 1000) : -1;
 	if (link.state !== link.STATE.OFFLINE && age < 60) return null;
 	const behind = game.play.count - link.appCount;
@@ -329,8 +332,10 @@ function openMenu() {
 				["Out, no pitch", outNoPitch],
 			];
 	items.push(["Take off 1 pitch", () => takeBack(game.minusOne, "Count is 0")]);
-	items.push(["New pitcher", () => fresh(game.newPitcher)]);
+	// Linked, pitching changes are made in Dugout Relief: it knows who's next.
+	if (!link.linked()) items.push(["New pitcher", () => fresh(game.newPitcher)]);
 	items.push(["New game", () => showPrompt(PROMPT.NEW_GAME)]);
+	if (link.linked()) items.push(["Unlink phone", link.forget]);
 	menu = { items, at: 0 };
 	redraw();
 }

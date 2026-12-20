@@ -1,5 +1,10 @@
-// The watch's link to Dugout Relief: straight to the relay with fetch(), which
-// the phone's pebbleproxy carries.
+// The watch's link to Dugout Relief: the relay on dugoutrelief.com, which the
+// phone's pebbleproxy carries. The page and the watch can't reach each other
+// on the phone, so both post there and long-poll for the other.
+//
+// Linking: the watch asks the relay for a link and shows its six-digit code;
+// the coach types it into Dugout Relief (Settings, Game day). Then each side
+// has its own token. No account.
 //
 // Every change on the watch (a pitch, an undo, a new pitcher) gets the next
 // number (seq). The watch sends its latest state with that number, one request
@@ -12,11 +17,9 @@
 import * as game from "game";
 import * as haptics from "haptics";
 
-// The emulator's phone runs on the computer, so localhost reaches the dev
-// server. For a watch, the laptop's address on the network the phone is on.
-const HOST = "localhost";
-const PORT = 8000;
-const PATH = "/api/v1/watch-spike/spike";
+// The emulator's scripts swap in localhost:8000 over http.
+const RELAY = { host: "dugoutrelief.com", secure: true };
+const PATH = "api/v1/watch/"; // no leading slash: the proxy adds one
 
 export const STATE = { WAITING: 0, OK: 1, OFFLINE: 2 };
 // What Dugout Relief changed, for the screen to say once.
@@ -40,6 +43,10 @@ let after = 0; // the relay's last message number seen
 // could have seen it: its total is out of date.
 let lastPost = 0;
 let onChange;
+let id = ""; // the relay's link, and the watch's token for it
+let token = "";
+export let code = ""; // shown until the page claims the link
+export let live = true; // false: the page has no game under way
 
 function load() {
 	try {
@@ -48,14 +55,19 @@ function load() {
 		acked = Math.min(s.acked | 0, seq);
 		appCount = s.appCount | 0;
 		appTime = s.appTime || 0;
+		id = s.id || "";
+		token = s.token || "";
 	} catch {
 		seq = acked = appCount = appTime = 0;
 	}
 }
 
 function save() {
-	localStorage.setItem("link", JSON.stringify({ seq, acked, appCount, appTime }));
+	localStorage.setItem("link", JSON.stringify({ seq, acked, appCount, appTime, id, token }));
 }
+
+/** Linked to a page that claimed the code. */
+export const linked = () => !!id && !code;
 
 function confirmed(count) {
 	appCount = count;
@@ -113,11 +125,12 @@ function request(lane, method, path, body) {
 			finish(e);
 		}
 		try {
-			const io = device.network.http;
-			keeper ??= new io.io({ ...io, host: HOST, port: PORT });
-			clients[lane] ??= new io.io({ ...io, host: HOST, port: PORT, onError: fail });
+			const io = RELAY.secure ? device.network.https : device.network.http;
+			keeper ??= new io.io({ ...io, ...RELAY });
+			clients[lane] ??= new io.io({ ...io, ...RELAY, onError: fail });
 			const out = body ? ArrayBuffer.fromString(JSON.stringify(body)) : null;
 			const headers = new Map();
+			if (token) headers.set("authorization", `Bearer ${token}`);
 			if (out) {
 				headers.set("content-type", "application/json");
 				headers.set("content-length", out.byteLength);
@@ -161,9 +174,18 @@ function request(lane, method, path, body) {
 	});
 }
 
+// The page forgot the watch (or the relay did, after months unused): start
+// over with a new code.
+const gone = (e) => e.message === "http 401" || e.message === "http 404";
+function unlink() {
+	id = token = code = "";
+	save();
+	onChange();
+}
+
 // Send the latest state if the relay doesn't have it and nothing is on its way.
 async function sendLatest() {
-	if (inFlight || seq <= acked) return;
+	if (inFlight || seq <= acked || !linked()) return;
 	if (!watch.connected.pebblekit) {
 		setState(STATE.OFFLINE);
 		scheduleRetry();
@@ -173,7 +195,7 @@ async function sendLatest() {
 	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number };
 	inFlight = true;
 	try {
-		const posted = await request("send", "POST", "/messages", { dir: "w2p", body: { op: "count", ...sent, sentAt: Date.now() } });
+		const posted = await request("send", "POST", `links/${id}/messages`, { op: "count", ...sent });
 		inFlight = false;
 		if (typeof posted?.seq === "number") lastPost = Math.max(lastPost, posted.seq);
 		if (sent.seq > acked && sent.seq <= seq) {
@@ -187,6 +209,7 @@ async function sendLatest() {
 	} catch (e) {
 		inFlight = false;
 		trace(`send ${sent.seq} failed: ${e}\n`);
+		if (gone(e)) return unlink();
 		setState(STATE.OFFLINE);
 		scheduleRetry();
 	}
@@ -198,9 +221,11 @@ async function sendLatest() {
 // before. Returns what changed, for the screen to say.
 function received(b, relaySeq) {
 	let news = NEWS.NONE;
+	live = b.live !== false;
 	const mine = game.pitcher.number;
 	const theirs = typeof b.pitcherNo === "number" ? b.pitcherNo : mine;
-	const total = typeof b.total === "number" ? b.total : null;
+	// Softball's total is innings, which the watch counts itself.
+	const total = typeof b.total === "number" && b.sport !== "softball" ? b.total : null;
 	let settled = acked === seq && !inFlight && relaySeq > lastPost;
 	if (theirs > mine) {
 		const count = total ?? 0;
@@ -213,7 +238,7 @@ function received(b, relaySeq) {
 	}
 	if (typeof b.limit === "number" && theirs >= mine) {
 		game.setPitcher(
-			typeof b.name === "string" ? b.name : null,
+			b.uniform ? `#${b.uniform}` : "",
 			b.limit,
 			typeof b.bands === "string" ? b.bands : null,
 			b.sport === "softball" ? game.SPORT.SOFTBALL : game.SPORT.BASEBALL,
@@ -239,8 +264,26 @@ async function poll() {
 			continue;
 		}
 		try {
-			const data = await request("poll", "GET", `/messages?dir=p2w&after=${after}&wait=${POLL_WAIT_S}`);
+			if (!id) {
+				// Not linked: ask for a link and its code.
+				const made = await request("send", "POST", "links");
+				if (!made.id) throw new Error("no link"); // a reply lost on the way
+				({ id, token, code } = made);
+				trace(`code ${code}\n`);
+				after = lastPost = 0;
+				save();
+				onChange();
+			}
+			const data = await request("poll", "GET", `links/${id}/messages?after=${after}&wait=${POLL_WAIT_S}`);
+			if (typeof data.latest !== "number") throw new Error("no reply"); // lost on the way
 			setState(STATE.OK); // a poll answered: the relay is there
+			const shown = code;
+			code = data.paired ? "" : data.code || "";
+			if (code !== shown) {
+				trace(`code ${code || "claimed"}\n`);
+				onChange();
+				sendLatest(); // just linked: what the watch has counted
+			}
 			if (data.latest < after) {
 				after = 0; // the relay restarted: its numbers began again
 				lastPost = 0;
@@ -257,8 +300,12 @@ async function poll() {
 			await sleep(msgs.length ? 0 : 250); // never 0 ms on an empty answer: it would spin
 		} catch (e) {
 			trace(`poll failed: ${e}\n`);
+			if (gone(e)) {
+				unlink();
+				continue;
+			}
 			setState(STATE.OFFLINE);
-			await sleep(3000);
+			await sleep(e.message === "http 429" ? 60000 : 3000); // too many tries: a minute
 		}
 	}
 }
@@ -287,3 +334,9 @@ export function changed() {
 
 /** Changes the relay doesn't have yet. */
 export const waiting = () => seq - acked;
+
+/** The menu's Unlink: here at once, and on the relay when it can be reached. */
+export function forget() {
+	if (linked()) request("send", "DELETE", `links/${id}`).catch(() => {});
+	unlink();
+}
