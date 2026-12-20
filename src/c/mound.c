@@ -10,8 +10,8 @@
 //
 // Buttons, on every watch:  Up = Ball, Select = Strike, Down = Foul.
 //   Long Up = Undo. Long Select = In play. Long Down = menu. Back = exit.
-// Touch (Pebble Time 2, Round 2), never the only way: a deliberate tap in a
-// quadrant is a pitch of that kind.
+// Touch (Pebble Time 2, Round 2), never the only way: a tap level with a
+// button's letter (B, S, F), anywhere across the screen, is that pitch.
 
 // ── Colour: Dugout Relief's tokens, nearest Pebble colours ────────────────────
 #define C_PAPER  GColorWhite
@@ -27,9 +27,9 @@
 #define STALE_GAME_S (6 * 60 * 60)
 #define FLASH_MS       300
 // A tap counts when it is deliberate: held this long, and barely moved.
-#define TAP_MIN_MS 150
-#define TAP_MAX_MS 600
-#define TAP_SLOP   12
+#define TAP_MIN_MS 30     // a quick tap is 50-120 ms; shorter is a brush
+#define TAP_MAX_MS 800
+#define TAP_SLOP   16
 
 typedef enum { TONE_NORMAL, TONE_WARN, TONE_ERROR } Tone;
 typedef enum { PROMPT_NONE, PROMPT_OUT, PROMPT_INNING, PROMPT_NEW_GAME } Prompt;
@@ -43,7 +43,6 @@ typedef struct {
     GFont  f_name, f_status, f_of, f_sentence, f_sentence_small, f_row, f_count;
     int16_t ring_inset, ring_thick;   // round: the limit arc
     int16_t glyph_r;                  // round: radius of the button letters
-    int16_t zone_r;                   // round: touch zone radius
     GPoint center;
     bool   show_row;
 } Layout;
@@ -75,8 +74,8 @@ static bool     s_touching;
 static GPoint   s_touch_start;
 static uint32_t s_touch_ms;
 
-static const char *const ZONE_LABEL[4] = { "Ball", "Strike", "Foul", "In play" };
-static const PitchType ZONE_PITCH[4] = { PITCH_BALL, PITCH_STRIKE, PITCH_FOUL, PITCH_IN_PLAY };
+static const char *const ZONE_LABEL[3] = { "Ball", "Strike", "Foul" };
+static const PitchType ZONE_PITCH[3] = { PITCH_BALL, PITCH_STRIKE, PITCH_FOUL };
 
 static uint32_t now_ms(void) {
     time_t s;
@@ -208,7 +207,6 @@ static void layout_round(Layout *l) {
     l->ring_thick = big ? 14 : 8;
     int16_t inner = w / 2 - l->ring_inset - l->ring_thick;   // the arc's inside edge
     l->glyph_r = inner - (big ? 14 : 9);
-    l->zone_r = inner - 10;
     // Between the button letters (60° to 120°), text stops short of them.
     int16_t glyph_top = cy - l->glyph_r / 2 - 12, glyph_bottom = cy + l->glyph_r / 2 + 12;
     int16_t glyph_half = l->glyph_r * 87 / 100 - 5;   // the letters are about 12 px wide
@@ -506,25 +504,29 @@ static void draw_buttons(GContext *ctx) {
 }
 
 #if defined(PBL_TOUCH)
+// Where button letter z (0 B, 1 S, 2 F) sits: thirds of the action bar on
+// rectangular watches, the arc beside the buttons on round ones.
+static GPoint letter_at(int z) {
+    if (s_l.shape == SHAPE_RECT) {
+        int16_t h = s_l.bounds.size.h;
+        return GPoint(s_l.content_w + ACTION_BAR_WIDTH / 2, h / 2 + (z - 1) * h * 24 / 100);   // as ActionBarLayer places them
+    }
+    return GPoint(s_l.center.x + s_l.glyph_r * 87 / 100, s_l.center.y + (z - 1) * s_l.glyph_r / 2);
+}
+
 static bool touch_on(void) {
     return link_tap_to_count() && touch_service_is_enabled();
 }
 
-// No standing labels: they crowd the count. The tapped quadrant says what it
-// counted, for a moment.
+// No standing labels: the B, S and F letters are the targets. The tapped band
+// says what it counted, beside its letter, for a moment.
 static void draw_zones(GContext *ctx, GColor ink, GColor paper) {
     if (!touch_on() || s_flash_zone < 0) return;
     int z = s_flash_zone;
     GFont f = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
-    GPoint c;
-    if (s_l.shape == SHAPE_RECT) {
-        int top = s_l.count.origin.y + 10, h = s_l.bounds.size.h - top;
-        c = GPoint(s_l.content_w * ((z % 2) ? 3 : 1) / 4, top + h * ((z < 2) ? 1 : 3) / 4);
-    } else {
-        int dx = (z % 2) ? 1 : -1, dy = (z < 2) ? -1 : 1;
-        c = GPoint(s_l.center.x + dx * s_l.zone_r * 6 / 10, s_l.center.y + dy * s_l.zone_r * 6 / 10);
-    }
-    GRect r = GRect(c.x - 38, c.y - 13, 76, 26);
+    GPoint l = letter_at(z);
+    int16_t right = s_l.shape == SHAPE_RECT ? s_l.content_w - 4 : l.x - 12;
+    GRect r = GRect(right - 64, l.y - 13, 64, 26);
     graphics_context_set_fill_color(ctx, ink);
     graphics_fill_rect(ctx, r, 6, GCornersAll);
     text(ctx, ZONE_LABEL[z], f, GRect(r.origin.x, r.origin.y, r.size.w, r.size.h), GTextAlignmentCenter, paper);
@@ -1013,19 +1015,16 @@ static void flash_done(void *ctx) {
     redraw();
 }
 
-// The quadrant a point is in, or -1 outside the zones.
+// The band a point is in (0 Ball, 1 Strike, 2 Foul): the full width, split
+// halfway between the letters, so a tap on or beside a letter is that pitch.
 static int zone_at(GPoint p) {
-    int dx = p.x - (s_l.shape == SHAPE_RECT ? s_l.content_w / 2 : s_l.center.x);
-    int dy;
-    if (s_l.shape == SHAPE_RECT) {
-        if (p.x >= s_l.content_w || p.y < s_l.count.origin.y + 10) return -1;   // the button column, the name
-        int mid_y = (s_l.count.origin.y + 10 + s_l.bounds.size.h) / 2;
-        dy = p.y - mid_y;
-    } else {
-        dy = p.y - s_l.center.y;
-        if (dx * dx + dy * dy > s_l.zone_r * s_l.zone_r) return -1;   // the outer ring stays dead
+    int16_t ab = (letter_at(0).y + letter_at(1).y) / 2, bc = (letter_at(1).y + letter_at(2).y) / 2;
+    if (s_l.shape != SHAPE_RECT) {
+        int dx = p.x - s_l.center.x, dy = p.y - s_l.center.y;
+        int r = s_l.bounds.size.w / 2 - 2;
+        if (dx * dx + dy * dy > r * r) return -1;   // off the glass's edge
     }
-    return (dy < 0 ? 0 : 2) + (dx < 0 ? 0 : 1);
+    return p.y < ab ? 0 : p.y < bc ? 1 : 2;
 }
 
 static void touch_handler(const TouchEvent *e, void *ctx) {
