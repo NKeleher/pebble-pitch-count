@@ -14,11 +14,13 @@ import * as haptics from "haptics";
 
 // The emulator's phone runs on the computer, so localhost reaches the dev
 // server. For a watch, the laptop's address on the network the phone is on.
-const RELAY = "http://localhost:8000";
-const BASE_PATH = "/api/v1/watch-spike/spike";
+const HOST = "localhost";
+const PORT = 8000;
+const PATH = "/api/v1/watch-spike/spike";
 
-export const STATE = Object.freeze({ WAITING: 0, OK: 1, OFFLINE: 2 });
-export const NEWS = Object.freeze({ NONE: 0, COUNT: 1, PITCHER: 2 });
+export const STATE = { WAITING: 0, OK: 1, OFFLINE: 2 };
+// What Dugout Relief changed, for the screen to say once.
+export const NEWS = { NONE: 0, COUNT: 1, PITCHER: 2 };
 
 const RETRY_FIRST_MS = 1000;
 const RETRY_MAX_MS = 30000;
@@ -26,20 +28,18 @@ const POLL_WAIT_S = 25;
 
 let seq = 0;
 let acked = 0;
-let state = STATE.WAITING;
+export let state = STATE.WAITING;
 let inFlight = false;
 let retryMs = RETRY_FIRST_MS;
 let retryTimer = null;
-let appCount = 0; // the count Dugout Relief last confirmed...
-let appTime = 0; // ...and when (ms); 0 nothing yet
-let news = NEWS.NONE;
+export let appCount = 0; // the count Dugout Relief last confirmed...
+export let appTime = 0; // ...and when (ms); 0 nothing yet
 let after = 0; // the relay's last message number seen
 // The relay numbers both directions with one counter. A page message numbered
 // before the watch's last post that got through was written before the page
 // could have seen it: its total is out of date.
 let lastPost = 0;
-let polling = false;
-let onChange = () => {};
+let onChange;
 
 function load() {
 	try {
@@ -83,7 +83,6 @@ function scheduleRetry() {
 // headersMask keeps every header but content-length away from that path.
 // One client for sends and one for the long-poll, so a held poll never holds
 // up a pitch.
-const RELAY_URL = new URL(RELAY);
 const clients = {};
 // A send gives up soon, so a relay that's gone shows as No signal; a poll
 // waits out the relay's hold.
@@ -109,13 +108,8 @@ function request(lane, method, path, body) {
 			finish(e);
 		}
 		try {
-			const io = device.network[RELAY_URL.protocol === "https:" ? "https" : "http"];
-			clients[lane] ??= new io.io({
-				...io,
-				host: RELAY_URL.hostname,
-				port: Number(RELAY_URL.port) || (RELAY_URL.protocol === "https:" ? 443 : 80),
-				onError: fail,
-			});
+			const io = device.network.http;
+			clients[lane] ??= new io.io({ ...io, host: HOST, port: PORT, onError: fail });
 			const out = body ? ArrayBuffer.fromString(JSON.stringify(body)) : null;
 			const headers = new Map();
 			if (out) {
@@ -124,7 +118,7 @@ function request(lane, method, path, body) {
 			}
 			clients[lane].request({
 				method,
-				path: `${RELAY_URL.pathname.replace(/\/$/, "")}${BASE_PATH}${path}`,
+				path: PATH + path,
 				headers,
 				headersMask: ["content-length"],
 				onHeaders(s) {
@@ -169,8 +163,8 @@ async function sendLatest() {
 		scheduleRetry();
 		return;
 	}
-	const p = game.getPlay();
-	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.getPitcher().number };
+	const p = game.play;
+	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number };
 	inFlight = true;
 	try {
 		const posted = await request("send", "POST", "/messages", { dir: "w2p", body: { op: "count", ...sent, sentAt: Date.now() } });
@@ -181,7 +175,7 @@ async function sendLatest() {
 			confirmed(sent.count);
 		}
 		retryMs = RETRY_FIRST_MS;
-		setState(STATE.OK);
+		state = STATE.OK;
 		onChange();
 		sendLatest(); // anything newer that came while this was on its way
 	} catch (e) {
@@ -195,9 +189,10 @@ async function sendLatest() {
 // What Dugout Relief says about the pitcher. It numbers pitchers as the watch
 // does: a higher number is a change made on the phone; a lower one means it
 // hasn't seen the watch's change yet, so what it says is about the pitcher
-// before.
+// before. Returns what changed, for the screen to say.
 function received(b, relaySeq) {
-	const mine = game.getPitcher().number;
+	let news = NEWS.NONE;
+	const mine = game.pitcher.number;
 	const theirs = typeof b.pitcherNo === "number" ? b.pitcherNo : mine;
 	const total = typeof b.total === "number" ? b.total : null;
 	let settled = acked === seq && !inFlight && relaySeq > lastPost;
@@ -225,13 +220,12 @@ function received(b, relaySeq) {
 	}
 	if (typeof b.tapCount === "boolean") localStorage.setItem("tap", b.tapCount ? "1" : "0");
 	if (typeof b.ticks === "boolean") haptics.setTicks(b.ticks);
+	return news;
 }
 
 // Long-poll what the page says. The relay holds each request up to 25 s, so
 // this costs one request a wait, not one a second.
 async function poll() {
-	if (polling) return;
-	polling = true;
 	for (;;) {
 		if (!watch.connected.pebblekit) {
 			setState(STATE.OFFLINE);
@@ -247,11 +241,12 @@ async function poll() {
 				continue;
 			}
 			const msgs = data.messages ?? [];
+			let news = NEWS.NONE;
 			for (const m of msgs) {
 				after = Math.max(after, m.seq);
-				received(m.body ?? {}, m.seq);
+				news = Math.max(news, received(m.body ?? {}, m.seq)); // a new pitcher outranks a count
 			}
-			if (msgs.length) onChange();
+			if (msgs.length) onChange(news);
 			sendLatest();
 			await sleep(msgs.length ? 0 : 250); // never 0 ms on an empty answer: it would spin
 		} catch (e) {
@@ -286,19 +281,3 @@ export function changed() {
 
 /** Changes the relay doesn't have yet. */
 export const waiting = () => seq - acked;
-export const getState = () => state;
-/** Dugout Relief has told us about the pitcher. */
-export const heard = () => game.getPitcher().limit > 0;
-export const tapToCount = () => localStorage.getItem("tap") !== "0";
-
-/** The count Dugout Relief last confirmed and its age in seconds, or null before the first. */
-export function appCountAge() {
-	return appTime ? { count: appCount, age: Math.floor((Date.now() - appTime) / 1000) } : null;
-}
-
-/** What Dugout Relief changed since the last call, once. */
-export function takeNews() {
-	const n = news;
-	news = NEWS.NONE;
-	return n;
-}

@@ -1,6 +1,7 @@
 // Dugout Relief on the wrist: the pitcher's count, kept in step with the app.
 // Pebble Time 2 and Round 2 (Alloy). The Mound is the only screen; the menu
-// opens over it.
+// opens over it. Every KB of code here costs about 2 KB of the watch's RAM:
+// the bundle is loaded into it, and each function is an object once loaded.
 import Button from "pebble/button";
 import * as game from "game";
 import * as link from "link";

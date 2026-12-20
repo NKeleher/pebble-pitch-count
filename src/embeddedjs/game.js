@@ -7,104 +7,89 @@
 // batters, and nothing counts until the coach takes the field again.
 //
 // A port of the C app's game.c, function for function. No screen, no clock
-// but Date.now(), no storage but `store`: Node can run it in tests.
+// but Date.now(), no storage but localStorage: Node can run it in tests.
 
-export const PITCH = Object.freeze({ BALL: 0, STRIKE: 1, FOUL: 2, IN_PLAY: 3, HIT_BY_PITCH: 4 });
+export const PITCH = { BALL: 0, STRIKE: 1, FOUL: 2, IN_PLAY: 3, HIT_BY_PITCH: 4 };
 
-// What a change led to, for the screen and the haptics.
-export const EV = Object.freeze({
-	NONE: 0,
-	BATTER_DONE: 1 << 0,
-	WALK: 1 << 1,
-	STRIKEOUT: 1 << 2,
-	ASK_OUT: 1 << 3, // a ball in play: ask whether it was an out
-	THREE_OUTS: 1 << 4,
-	IGNORED: 1 << 5, // we're batting: nothing counted
-});
+// What a change led to, for the screen to ask about.
+export const EV = { ASK_OUT: 1, THREE_OUTS: 2 }; // ASK_OUT: a ball in play, was it an out?
 
-export const SPORT = Object.freeze({ BASEBALL: 0, SOFTBALL: 1 });
+export const SPORT = { BASEBALL: 0, SOFTBALL: 1 };
 
-const MAX_BANDS = 6;
 const NAME_LEN = 15; // characters
 const COUNT_MAX = 999;
 const UNDO_MAX = 12;
 // Bump when the saved shape changes: older saves are then dropped, not misread.
-const VERSION = 1;
+const VERSION = 2;
+// localStorage on the watch is one 8 KB file: a play is saved as numbers in
+// this order, so the game and its undo history fit many times over. Yes and no
+// are 1 and 0.
+const PLAY_KEYS = [
+	"count",
+	"batterFirst",
+	"balls",
+	"strikes",
+	"outs",
+	"inning",
+	"inningsPitched",
+	"batterOpen",
+	"pitchedThisInning",
+	"batting",
+	"fieldedYet",
+];
+// count: pitches by the current pitcher, this game. batterFirst: the pitch
+// number of the current (or last) batter's first pitch. inning: the innings we
+// field, from 1. inningsPitched: softball, innings this pitcher threw in.
+// batterOpen: a batter has seen a pitch and is still up. batting: our half at
+// the plate, pitches don't count. fieldedYet: the first Take the field keeps
+// inning 1.
+const unpack = (a) => {
+	const p = {};
+	PLAY_KEYS.forEach((k, i) => (p[k] = +(Array.isArray(a) && a[i]) || 0));
+	p.inning ||= 1;
+	return p;
+};
+const pack = (p) => PLAY_KEYS.map((k) => +p[k]);
 const KEY = "game";
 
-function freshPlay() {
-	return {
-		count: 0, // pitches by the current pitcher, this game
-		batterFirst: 0, // pitch number of the current (or last) batter's first pitch; 0 none
-		balls: 0,
-		strikes: 0,
-		outs: 0,
-		inning: 1, // the innings we field, from 1
-		inningsPitched: 0, // softball: innings this pitcher threw in
-		batterOpen: false, // a batter has seen a pitch and is still up
-		pitchedThisInning: false,
-		batting: false, // our half at the plate: pitches don't count
-		fieldedYet: false, // we've fielded this game (the first Take the field keeps inning 1)
-	};
-}
-
-// What Dugout Relief says about the pitcher. limit 0: not heard yet.
-function freshPitcher() {
-	return { name: "", limit: 0, bands: [], sport: SPORT.BASEBALL, number: 0 };
-}
-
-let play = freshPlay();
+export let play = unpack();
 let undoStack = [];
-let pitcher = freshPitcher();
-let changedAt = 0; // ms; 0 never
+// What Dugout Relief says about the pitcher. limit 0: not heard yet.
+export const pitcher = { name: "", limit: 0, bands: [], sport: SPORT.BASEBALL, number: 0 };
+export let changedAt = 0; // ms; 0 never
 
-// localStorage on the watch; a Map-backed stand-in elsewhere (tests).
-let store = globalThis.localStorage ?? {
-	map: new Map(),
-	getItem(k) { return this.map.has(k) ? this.map.get(k) : null; },
-	setItem(k, v) { this.map.set(k, String(v)); },
-	removeItem(k) { this.map.delete(k); },
-};
-
-/** For tests: a fresh store. */
-export function useStore(s) {
-	store = s;
+function write() {
+	const { name, limit, bands, sport, number } = pitcher;
+	localStorage.setItem(
+		KEY,
+		JSON.stringify({
+			v: VERSION,
+			p: pack(play),
+			u: undoStack.map(pack),
+			r: [name, limit, bands.map((b) => `${b.pitch}:${b.days}`).join(","), sport, number],
+			t: changedAt,
+		}),
+	);
 }
 
 function save() {
 	changedAt = Date.now();
-	store.setItem(KEY, JSON.stringify({ v: VERSION, play, undo: undoStack, pitcher, changedAt }));
-}
-
-function savePitcher() {
-	store.setItem(KEY, JSON.stringify({ v: VERSION, play, undo: undoStack, pitcher, changedAt }));
+	write();
 }
 
 export function load() {
-	play = freshPlay();
-	undoStack = [];
-	pitcher = freshPitcher();
-	changedAt = 0;
 	let saved = null;
 	try {
-		saved = JSON.parse(store.getItem(KEY) ?? "null");
-	} catch {
-		saved = null;
-	}
-	if (!saved || saved.v !== VERSION) {
-		store.removeItem(KEY);
-		return;
-	}
-	play = { ...freshPlay(), ...saved.play };
-	if (!play.inning) play.inning = 1;
-	undoStack = Array.isArray(saved.undo) ? saved.undo.slice(-UNDO_MAX) : [];
-	pitcher = { ...freshPitcher(), ...saved.pitcher };
-	if (!Array.isArray(pitcher.bands)) pitcher.bands = [];
-	changedAt = saved.changedAt || 0;
+		saved = JSON.parse(localStorage.getItem(KEY));
+	} catch {}
+	if (saved?.v !== VERSION) return;
+	play = unpack(saved.p);
+	undoStack = Array.isArray(saved.u) ? saved.u.slice(-UNDO_MAX).map(unpack) : [];
+	changedAt = saved.t || 0; // before setPitcher, which saves
+	const [name, limit, bands, sport, number] = Array.isArray(saved.r) ? saved.r : [];
+	pitcher.number = number | 0;
+	setPitcher(typeof name === "string" ? name : "", limit | 0, typeof bands === "string" ? bands : "", sport | 0);
 }
-
-export const getPlay = () => play;
-export const getPitcher = () => pitcher;
 
 function pushUndo() {
 	if (undoStack.length === UNDO_MAX) undoStack.shift();
@@ -114,52 +99,41 @@ function pushUndo() {
 function endBatter() {
 	play.balls = 0;
 	play.strikes = 0;
-	play.batterOpen = false; // batterFirst keeps the last batter's start
+	play.batterOpen = 0; // batterFirst keeps the last batter's start
 }
 
 function addOut() {
 	if (play.outs < 3) play.outs++;
-	return play.outs >= 3 ? EV.THREE_OUTS : EV.NONE;
+	return play.outs >= 3 ? EV.THREE_OUTS : 0;
 }
 
+/** Ignored while we bat: the screen says so before it gets here. */
 export function pitch(type) {
-	if (play.batting) return EV.IGNORED;
+	if (play.batting) return 0;
 	pushUndo();
-	play.fieldedYet = true;
+	play.fieldedYet = 1;
 	if (play.count < COUNT_MAX) play.count++;
 	if (!play.batterOpen) {
 		play.batterFirst = play.count;
-		play.batterOpen = true;
+		play.batterOpen = 1;
 	}
 	if (!play.pitchedThisInning) {
-		play.pitchedThisInning = true;
+		play.pitchedThisInning = 1;
 		play.inningsPitched++;
 	}
-	let ev = EV.NONE;
-	switch (type) {
-		case PITCH.BALL:
-			if (++play.balls >= 4) {
-				endBatter();
-				ev = EV.BATTER_DONE | EV.WALK;
-			}
-			break;
-		case PITCH.STRIKE:
-			if (++play.strikes >= 3) {
-				endBatter();
-				ev = EV.BATTER_DONE | EV.STRIKEOUT | addOut();
-			}
-			break;
-		case PITCH.FOUL:
-			if (play.strikes < 2) play.strikes++;
-			break;
-		case PITCH.IN_PLAY:
-			endBatter();
-			ev = EV.BATTER_DONE | EV.ASK_OUT;
-			break;
-		case PITCH.HIT_BY_PITCH:
-			endBatter();
-			ev = EV.BATTER_DONE;
-			break;
+	let ev = 0;
+	if (type === PITCH.BALL) {
+		if (++play.balls >= 4) endBatter(); // a walk
+	} else if (type === PITCH.STRIKE) {
+		if (++play.strikes >= 3) {
+			endBatter(); // a strikeout
+			ev = addOut();
+		}
+	} else if (type === PITCH.FOUL) {
+		if (play.strikes < 2) play.strikes++;
+	} else {
+		endBatter(); // in play, or hit by pitch
+		if (type === PITCH.IN_PLAY) ev = EV.ASK_OUT;
 	}
 	save();
 	return ev;
@@ -167,7 +141,7 @@ export function pitch(type) {
 
 /** An out with no pitch, or "yes" to Out? */
 export function out() {
-	if (play.batting) return EV.IGNORED;
+	if (play.batting) return 0;
 	pushUndo();
 	const ev = addOut();
 	save();
@@ -182,7 +156,7 @@ export function minusOne() {
 	if (play.batterFirst > play.count) {
 		// The pitch taken off was the batter's first: no batter has started.
 		play.batterFirst = play.count;
-		if (play.batterOpen && play.balls === 0 && play.strikes === 0) play.batterOpen = false;
+		if (!play.balls && !play.strikes) play.batterOpen = 0;
 	}
 	save();
 	return true;
@@ -192,8 +166,8 @@ export function minusOne() {
 export function endFielding() {
 	if (play.batting) return;
 	pushUndo();
-	play.batting = true;
-	play.fieldedYet = true;
+	play.batting = 1;
+	play.fieldedYet = 1;
 	play.outs = 0;
 	endBatter();
 	save();
@@ -202,12 +176,12 @@ export function endFielding() {
 export function takeField() {
 	if (!play.batting) return;
 	pushUndo();
-	play.batting = false;
+	play.batting = 0;
 	// A team that bats first fields inning 1 next; everyone else moves on.
 	if (play.fieldedYet) play.inning++;
 	play.outs = 0;
 	endBatter();
-	play.pitchedThisInning = false;
+	play.pitchedThisInning = 0;
 	save();
 }
 
@@ -216,9 +190,9 @@ export function takeField() {
 function resetPitcherPlay() {
 	play.count = 0;
 	play.batterFirst = 0;
-	play.batterOpen = false;
+	play.batterOpen = 0;
 	play.inningsPitched = 0;
-	play.pitchedThisInning = false;
+	play.pitchedThisInning = 0;
 	undoStack = [];
 }
 
@@ -231,24 +205,17 @@ export function newPitcher() {
 }
 
 export function newGame() {
-	play = freshPlay();
+	play = unpack();
 	undoStack = [];
 	pitcher.number++;
 	pitcher.name = "";
 	save();
 }
 
-/** Seconds since the game last changed, or -1 when it never has. */
-export function idleSeconds() {
-	return changedAt ? Math.floor((Date.now() - changedAt) / 1000) : -1;
-}
-
 /** A count, an out or an inning is in play: worth a "New game?". */
 export function inProgress() {
 	return play.count > 0 || play.inning > 1 || play.outs > 0 || play.batting;
 }
-
-export const canUndo = () => undoStack.length > 0;
 
 export function undo() {
 	if (!undoStack.length) return false;
@@ -291,11 +258,10 @@ export function setPitcher(name, limit, bands, sport) {
 			.split(",")
 			.map((b) => b.split(":").map((n) => Number.parseInt(n, 10) || 0))
 			.filter(([pitch]) => pitch > 0)
-			.slice(0, MAX_BANDS)
 			.map(([pitch, days]) => ({ pitch, days }))
 			.sort((a, b) => a.pitch - b.pitch);
 	}
-	savePitcher();
+	write();
 }
 
 /** Rest days a count would mean (pitch-count leagues). */

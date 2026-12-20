@@ -8,11 +8,9 @@ int main(void) {
 
   ModdableCreationRecord cr = {
     .recordSize = sizeof(cr),
-    .flags = kModdableCreationFlagLogInstrumentation
 #ifdef PBL_DEBUG
-      | kModdableCreationFlagDebug
+    .flags = kModdableCreationFlagDebug,
 #endif
-      ,
     .fxBuildFFI = (void *)fxBuildFFI,
   };
   moddable_createMachine(&cr);
