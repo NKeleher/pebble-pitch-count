@@ -57,13 +57,14 @@ function load() {
 		appTime = s.appTime || 0;
 		id = s.id || "";
 		token = s.token || "";
+		code = s.code || ""; // an unclaimed link stays unclaimed after a restart
 	} catch {
 		seq = acked = appCount = appTime = 0;
 	}
 }
 
 function save() {
-	localStorage.setItem("link", JSON.stringify({ seq, acked, appCount, appTime, id, token }));
+	localStorage.setItem("link", JSON.stringify({ seq, acked, appCount, appTime, id, token, code }));
 }
 
 /** Linked to a page that claimed the code. */
@@ -282,6 +283,7 @@ async function poll() {
 			const shown = code;
 			code = data.paired ? "" : data.code || "";
 			if (code !== shown) {
+				save();
 				trace(`code ${code || "claimed"}\n`);
 				onChange();
 				sendLatest(); // just linked: what the watch has counted
