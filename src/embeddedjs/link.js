@@ -2,7 +2,7 @@
 // phone's pebbleproxy carries. The page and the watch can't reach each other
 // on the phone, so both post there and long-poll for the other.
 //
-// Linking: the watch asks the relay for a link and shows its six-digit code;
+// Linking: the watch asks the relay for a link and shows its eight-digit code;
 // the coach types it into Dugout Relief (Settings, Game day). Then each side
 // has its own token. No account.
 //
@@ -192,7 +192,9 @@ async function sendLatest() {
 		return;
 	}
 	const p = game.play;
-	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number };
+	// heard: the page's last message read, so it can tell a count made before
+	// a change on the phone (which wins) from one made after.
+	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: after };
 	inFlight = true;
 	try {
 		const posted = await request("send", "POST", `links/${id}/messages`, { op: "count", ...sent });

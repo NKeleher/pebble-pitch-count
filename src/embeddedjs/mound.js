@@ -48,7 +48,7 @@ const heard = () => game.pitcher.limit > 0; // Dugout Relief has told us about t
 function sentence(tight) {
 	const finish = tight ? "Finish batter" : "Finish the batter";
 	const p = game.play, pr = game.pitcher;
-	if (link.code) return [`Code ${link.code.slice(0, 3)} ${link.code.slice(3)}`, "Dugout Relief Settings", TONE.NORMAL];
+	if (link.code) return [`Code ${link.code.slice(0, 4)} ${link.code.slice(4)}`, "Dugout Relief Settings", TONE.NORMAL];
 	if (p.batting) return ["We're batting", "Select: we field", TONE.NORMAL];
 	if (!heard()) return ["Open Dugout Relief", "for limits", TONE.NORMAL];
 	if (!link.live) return ["Start the game", "in Dugout Relief", TONE.NORMAL];
