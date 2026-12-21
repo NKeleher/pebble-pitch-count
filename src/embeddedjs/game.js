@@ -167,7 +167,8 @@ export function endFielding() {
 	if (play.batting) return;
 	pushUndo();
 	play.batting = 1;
-	play.fieldedYet = 1;
+	// Batting first, before a pitch or an out, isn't fielding: inning 1 is next.
+	if (play.outs) play.fieldedYet = 1;
 	play.outs = 0;
 	endBatter();
 	save();

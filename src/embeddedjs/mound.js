@@ -353,11 +353,20 @@ function pitch(type, key) {
 	}, fx);
 }
 
+// A count that went back, here or on the page: red only while still at the
+// limit; a band's orange passes.
+function relight() {
+	const pr = game.pitcher;
+	const at = pr.sport === SPORT.SOFTBALL ? game.headline() : game.play.count;
+	light(pr.limit && at >= pr.limit ? TINT.red : TINT.white);
+}
+
 // Undo and Take off 1 pitch: nothing to take back is said, not felt.
 function takeBack(change, none) {
 	if (!change()) return say(none);
 	haptics.buzz(haptics.UNDO);
 	act(() => 0);
+	relight();
 }
 
 const outNoPitch = () =>
@@ -501,10 +510,8 @@ export function refresh(news) {
 	if (!news) return redraw();
 	haptics.acknowledge();
 	haptics.tick(PITCH.IN_PLAY);
-	if (news === link.NEWS.PITCHER) {
-		prompt = PROMPT.NONE;
-		light(TINT.white);
-	}
+	if (news === link.NEWS.PITCHER) prompt = PROMPT.NONE;
+	relight();
 	say(news === link.NEWS.PITCHER ? "New pitcher" : "Count from Dugout");
 }
 

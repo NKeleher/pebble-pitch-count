@@ -43,6 +43,10 @@ let after = 0; // the relay's last message number seen
 // before the watch's last post that got through was written before the page
 // could have seen it: its total is out of date.
 let lastPost = 0;
+// The newest page message the watch acted on: what it tells the page it has
+// heard. A page count set aside (the watch had its own on the way) isn't, so
+// the page sends it again.
+let applied = 0;
 let onChange;
 let id = ""; // the relay's link, and the watch's token for it
 let token = "";
@@ -59,13 +63,18 @@ function load() {
 		id = s.id || "";
 		token = s.token || "";
 		code = s.code || ""; // an unclaimed link stays unclaimed after a restart
+		// Where the watch was on the relay: from 0, an old page count would
+		// count as new and undo pitches already sent.
+		after = s.after | 0;
+		lastPost = s.lastPost | 0;
+		applied = s.applied | 0;
 	} catch {
 		seq = acked = appCount = appTime = 0;
 	}
 }
 
 function save() {
-	localStorage.setItem("link", JSON.stringify({ seq, acked, appCount, appTime, id, token, code }));
+	localStorage.setItem("link", JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied }));
 }
 
 /** Linked to a page that claimed the code. */
@@ -189,7 +198,7 @@ async function sendLatest() {
 	const p = game.play;
 	// heard: the page's last message read, so it can tell a count made before
 	// a change on the phone (which wins) from one made after.
-	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: after };
+	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: applied };
 	inFlight = true;
 	try {
 		const posted = await request("send", "POST", `links/${id}/messages`, { op: "count", ...sent });
@@ -246,6 +255,7 @@ function received(b, relaySeq) {
 		if (game.adoptCount(total) && news === NEWS.NONE) news = NEWS.COUNT;
 		confirmed(total);
 	}
+	if (total === null || theirs < mine || settled) applied = Math.max(applied, relaySeq);
 	if (typeof b.tapCount === "boolean") localStorage.setItem("tap", b.tapCount ? "1" : "0");
 	if (typeof b.ticks === "boolean") haptics.setTicks(b.ticks);
 	return news;
@@ -267,7 +277,7 @@ async function poll() {
 				if (!made.id) throw new Error("no link"); // a reply lost on the way
 				({ id, token, code } = made);
 				trace(`code ${code}\n`);
-				after = lastPost = 0;
+				after = lastPost = applied = 0;
 				save();
 				onChange();
 			}
@@ -283,8 +293,7 @@ async function poll() {
 				sendLatest(); // just linked: what the watch has counted
 			}
 			if (data.latest < after) {
-				after = 0; // the relay restarted: its numbers began again
-				lastPost = 0;
+				after = lastPost = applied = 0; // the relay restarted: its numbers began again
 				continue;
 			}
 			const msgs = data.messages ?? [];
@@ -293,7 +302,10 @@ async function poll() {
 				after = Math.max(after, m.seq);
 				news = Math.max(news, received(m.body ?? {}, m.seq)); // a new pitcher outranks a count
 			}
-			if (msgs.length) onChange(news);
+			if (msgs.length) {
+				save();
+				onChange(news);
+			}
 			sendLatest();
 			await sleep(msgs.length ? 0 : 250); // never 0 ms on an empty answer: it would spin
 		} catch (e) {
