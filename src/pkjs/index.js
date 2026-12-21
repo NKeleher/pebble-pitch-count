@@ -1,21 +1,55 @@
-// The phone's part: a proxy for the watch's fetch() calls to the relay, so
-// the watch talks to Dugout Relief itself.
+// The phone's part: makes the watch's calls to the relay. Each request comes
+// from the watch as one message ("req") and goes back as one ("res"). Not
+// pebbleproxy: on a Pebble Time 2 its requests stall after their first
+// message.
 //
-// The watch starts by saying "ready", and its first request goes out the
-// moment the phone says it back. If that reply lands before the watch has
-// heard its own "ready" was received, its outbox is still busy and the app
-// aborts (output_begin failed, uncaught in Alloy). So the phone doesn't
-// speak first: it answers the watch's "ready" a moment later, and only says
-// it unasked if the watch's was missed (sent before this script started).
-const moddableProxy = require("@moddable/pebbleproxy");
+// The watch may write only once the phone has said something, and that reply
+// must land after the watch's own "ready" was received, or its outbox is
+// busy and the app aborts. So the phone answers the watch's "ready" a moment
+// later, and says it unasked only if the watch's was missed.
 const READY = 15025;
+
+// One message to the watch at a time: more at once can fail.
+const queue = [];
+let sending = false;
+function send(reply, failed) {
+	queue.push({ reply, failed });
+	if (!sending) next();
+}
+function next() {
+	const m = queue.shift();
+	if (!m) {
+		sending = false;
+		return;
+	}
+	sending = true;
+	Pebble.sendAppMessage({ res: JSON.stringify(m.reply) }, next, () => {
+		if (m.failed) m.failed();
+		next();
+	});
+}
+
+// The watch's inbox is 2 KB. A poll that fell behind can hold up to 20 of
+// the page's messages; each is the whole state, so the newest is enough.
+const ROOM = 1500;
+function fit(text) {
+	if (text.length <= ROOM) return text;
+	try {
+		const d = JSON.parse(text);
+		if (d.messages && d.messages.length > 1) {
+			d.messages = d.messages.slice(-1);
+			return JSON.stringify(d);
+		}
+	} catch (err) {}
+	return text;
+}
 
 let said = false;
 let tries = 0;
 function sayReady() {
 	if (said) return;
 	said = true;
-	moddableProxy.sendAppMessage({ [READY]: 1 }, null, () => {
+	send({ n: 0 }, () => {
 		said = false;
 		if (++tries < 3) setTimeout(sayReady, 1000);
 	});
@@ -23,6 +57,19 @@ function sayReady() {
 
 Pebble.addEventListener("ready", () => setTimeout(sayReady, 3000));
 Pebble.addEventListener("appmessage", (e) => {
-	if (e.payload[READY] === undefined) return moddableProxy.appMessageReceived(e);
-	setTimeout(sayReady, 500);
+	if (e.payload[READY] !== undefined) return setTimeout(sayReady, 500);
+	let q;
+	try {
+		q = JSON.parse(e.payload.req);
+	} catch (err) {
+		return;
+	}
+	const x = new XMLHttpRequest();
+	x.open(q.m, q.u);
+	if (q.t) x.setRequestHeader("Authorization", `Bearer ${q.t}`);
+	if (q.b) x.setRequestHeader("Content-Type", "application/json");
+	x.timeout = 40000;
+	x.onload = () => send({ n: q.n, s: x.status, b: fit(x.responseText) });
+	x.onerror = x.ontimeout = () => send({ n: q.n, s: 0 });
+	x.send(q.b || null);
 });

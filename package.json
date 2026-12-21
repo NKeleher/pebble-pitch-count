@@ -6,9 +6,7 @@
   "keywords": [
     "pebble-app"
   ],
-  "dependencies": {
-    "@moddable/pebbleproxy": "^0.2.2"
-  },
+  "dependencies": {},
   "pebble": {
     "sdkVersion": "3",
     "targetPlatforms": [
@@ -27,7 +25,8 @@
       "media": []
     },
     "messageKeys": [
-      "dummy"
+      "req",
+      "res"
     ],
     "usesPermissions": [
       "LocalNetwork",

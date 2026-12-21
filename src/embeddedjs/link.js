@@ -1,5 +1,5 @@
 // The watch's link to Dugout Relief: the relay on dugoutrelief.com, which the
-// phone's pebbleproxy carries. The page and the watch can't reach each other
+// phone carries. The page and the watch can't reach each other
 // on the phone, so both post there and long-poll for the other.
 //
 // Linking: the watch asks the relay for a link and shows its eight-digit code;
@@ -16,10 +16,11 @@
 // to a new pitcher; the higher number wins.
 import * as game from "game";
 import * as haptics from "haptics";
+import Message from "pebble/message";
 
 // The emulator's scripts swap in localhost:8000 over http.
 const RELAY = { host: "dugoutrelief.com", secure: true };
-const PATH = "api/v1/watch/"; // no leading slash: the proxy adds one
+const PATH = "api/v1/watch/";
 
 export const STATE = { WAITING: 0, OK: 1, OFFLINE: 2 };
 // What Dugout Relief changed, for the screen to say once.
@@ -91,87 +92,80 @@ function scheduleRetry() {
 	retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
 }
 
-// The raw HTTP client, not fetch(): fetch splits the proxied header lines on
-// ":" and a line without one crashes the VM where no catch can reach it.
-// headersMask keeps every header but content-length away from that path.
-// One client for sends and one for the long-poll, so a held poll never holds
-// up a pitch.
-const clients = {};
-// The runtime closes its phone channel when its last client closes, and a
-// new channel opened while the old one is busy throws "not writable" where
-// no catch can reach. An idle client, never closed, keeps the channel open
-// while the two lanes are dropped and remade.
-let keeper;
+// Each request goes to the phone as one message and comes back as one: the
+// phone's part (src/pkjs/index.js) makes the call. Not pebbleproxy's HTTP
+// client: on a Pebble Time 2 its requests stall after their first message.
+// The phone may send one message at a time, so requests wait their turn here.
+const replies = new Map(); // request number -> its reply's handler
+const outbox = [];
+let canWrite = false;
+let lastReq = 0;
+// Small buffers: unsized, each takes 8 KB of the app's memory. The phone
+// keeps a reply under 2 KB (src/pkjs/index.js).
+const phone = new Message({
+	keys: ["req", "res"],
+	input: 2048,
+	output: 1024,
+	onReadable() {
+		let r;
+		try {
+			r = JSON.parse(this.read().get("res"));
+		} catch {
+			return;
+		}
+		replies.get(r.n)?.(r); // n 0: the phone's "ready", nothing to answer
+	},
+	onWritable() {
+		canWrite = true;
+		flush();
+	},
+});
+function flush() {
+	if (!canWrite || !outbox.length) return;
+	canWrite = false;
+	const next = outbox.shift();
+	try {
+		phone.write(new Map([["req", next]]));
+	} catch {
+		outbox.unshift(next); // the link refused it: try again soon
+		setTimeout(() => {
+			canWrite = true;
+			flush();
+		}, 500);
+	}
+}
+
 // A send gives up soon, so a relay that's gone shows as No signal; a poll
 // waits out the relay's hold.
 const TIMEOUT_MS = { send: 10000, poll: (POLL_WAIT_S + 10) * 1000 };
 
 function request(lane, method, path, body) {
 	return new Promise((resolve, reject) => {
-		const chunks = [];
-		let status = 0;
-		let watchdog = setTimeout(() => fail("timeout"), TIMEOUT_MS[lane]);
-		function finish(err, value) {
-			if (!watchdog) return;
-			clearTimeout(watchdog);
-			watchdog = null;
-			if (err) reject(new Error(String(err)));
-			else resolve(value);
-		}
-		function fail(e) {
+		const n = ++lastReq;
+		const timer = setTimeout(() => {
+			replies.delete(n);
+			reject(new Error("timeout"));
+		}, TIMEOUT_MS[lane]);
+		replies.set(n, (r) => {
+			clearTimeout(timer);
+			replies.delete(n);
+			if (!(r.s >= 200 && r.s <= 299)) return reject(new Error(`http ${r.s}`));
 			try {
-				clients[lane]?.close();
-			} catch {}
-			clients[lane] = null; // a stuck client is dropped; the next request makes a new one
-			finish(e);
-		}
-		try {
-			const io = RELAY.secure ? device.network.https : device.network.http;
-			keeper ??= new io.io({ ...io, ...RELAY });
-			clients[lane] ??= new io.io({ ...io, ...RELAY, onError: fail });
-			const out = body ? ArrayBuffer.fromString(JSON.stringify(body)) : null;
-			const headers = new Map();
-			if (token) headers.set("authorization", `Bearer ${token}`);
-			if (out) {
-				headers.set("content-type", "application/json");
-				headers.set("content-length", out.byteLength);
+				resolve(r.b ? JSON.parse(r.b) : {});
+			} catch (e) {
+				reject(e);
 			}
-			clients[lane].request({
-				method,
-				path: PATH + path,
-				headers,
-				headersMask: ["content-length"],
-				onHeaders(s) {
-					status = s;
-				},
-				onWritable() {
-					// Throwing here would abort the VM: a write the link refuses
-					// fails this request instead, and the next try sends it again.
-					try {
-						if (out) this.write(out);
-					} catch (e) {
-						fail(e);
-					}
-				},
-				onReadable(count) {
-					if (count) chunks.push(String.fromArrayBuffer(this.read()));
-				},
-				onDone() {
-					// A reply the link lost on its way back (no status, no body) is
-					// a failure too: the next try sends it again.
-					if (!(status >= 200 && status <= 299)) return finish(`http ${status}`);
-					const text = chunks.join("");
-					try {
-						finish(null, JSON.parse(text));
-					} catch (e) {
-						finish(e);
-					}
-				},
-				onError: fail,
-			});
-		} catch (e) {
-			fail(e);
-		}
+		});
+		outbox.push(
+			JSON.stringify({
+				n,
+				m: method,
+				u: `${RELAY.secure ? "https" : "http"}://${RELAY.host}${RELAY.port ? `:${RELAY.port}` : ""}/${PATH}${path}`,
+				t: token,
+				b: body ? JSON.stringify(body) : "",
+			}),
+		);
+		flush();
 	});
 }
 
