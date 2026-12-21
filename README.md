@@ -1,0 +1,132 @@
+# Dugout Relief for Pebble
+
+Pitch counts on your wrist.
+
+Dugout Relief on Pebble is a free pitch and innings counter for volunteer youth
+baseball and softball coaches, built for **Pebble Time 2 (`emery`)** and
+**Pebble Time Round 2 (`gabbro`)**. Pair it with the
+[Dugout Relief](https://dugoutrelief.com) web app using an 8-digit code—no
+account required—or use it standalone offline in the dugout.
+
+| Pebble Time 2 | Finish the batter | Pebble Time Round 2 | Softball innings |
+| :---: | :---: | :---: | :---: |
+| ![Pebble Time 2 count](screenshots/emery_1-count.png) | ![Pebble Time 2 finish batter](screenshots/emery_2-finish-batter.png) | ![Pebble Time Round 2 count](screenshots/gabbro_1-count.png) | ![Pebble Time Round 2 softball](screenshots/gabbro_5-softball.png) |
+
+## What it does
+
+- **Eyes-free counting:** Count balls, strikes, fouls, and balls in play by feel
+  on physical buttons, with distinct haptic ticks for each pitch type and
+  optional touch input.
+- **Arm-health limits and rest days:** Displays the daily pitch limit as a
+  notched gauge (`emery` bar or `gabbro` circular arc) with plain-English
+  countdowns (`3 to 1 rest day`), Little League finish-the-batter detection
+  (`Finish the batter / Still no rest day`), escalating vibrations, and color
+  backlight tints on Pebble Time 2.
+- **Baseball and softball:** Automatically switches to innings pitched and
+  innings left (`of 6 innings`, `Finish the inning`) for softball teams.
+- **Works with no signal:** Every pitch saves immediately to the watch, queues
+  safely when cell signal or Bluetooth drops, and sends once the link returns.
+  Shows how many pitches are waiting and how long since the last confirmed send.
+- **Private by default:** No account needed. No child names or rosters cross the
+  watch link—only the pitcher's uniform number (such as `#12`), counts, innings,
+  sport, and pitching limits.
+- **Glanceable launcher status:** Updates Pebble's App Glance subtitle with the
+  live count (`#12: 18 of 85` or `No game under way`).
+
+## Controls
+
+| Input | Short press | Long press (500 ms) |
+| --- | --- | --- |
+| **Up (`B`)** | Ball | Undo (up to 12 steps) |
+| **Select (`S`)** | Strike (or confirm active prompt / take the field while batting) | In play (opens `Out? Press S` prompt for 2.5 s) |
+| **Down (`F`)** | Foul | Open Menu |
+| **Back** | Dismiss prompt ("not yet") or exit app | — |
+
+**Optional touch:** When Pebble Settings > Touch and Dugout Relief's tap toggle
+are enabled (and not batting or in the menu), tapping level with `B`, `S`, or
+`F` counts that pitch, and swiping horizontally across the glass records
+`In play`.
+
+**Menu actions:** `We're batting` / `Take the field`, `Hit by pitch`,
+`Out, no pitch`, `Take off 1 pitch`, `New pitcher` (unlinked) or
+`Change pitcher on phone` (linked), `New game`, and `Unlink phone` (when
+linked).
+
+## Linking with Dugout Relief
+
+1. Open **Dugout Relief** on your Pebble. While unlinked, the watch displays an
+   8-digit code.
+2. On your phone or laptop, open **Dugout Relief Settings** at
+   [dugoutrelief.com](https://dugoutrelief.com) and enter the code.
+3. Start a game in Dugout Relief. The watch automatically receives the pitcher's
+   uniform number, sport, daily limit, rest brackets, and inning, and sends
+   every counted pitch straight back to the Dugout's Pitching view.
+
+When linked, pitching changes happen in Dugout Relief on your phone (where the
+Bullpen shows who can pitch next), and the watch updates automatically.
+
+## Development
+
+Built with Pebble SDK 3, Moddable XS / Alloy (`projectType: "moddable"`), a
+small C FFI layer, and PebbleKit JS.
+
+### Prerequisites
+
+- Pebble SDK / `pebble` CLI with Moddable Alloy support for `emery` and `gabbro`
+- Node.js (for unit tests and Knip dead-code checks)
+
+### Build and run
+
+```bash
+pebble build
+pebble install --emulator emery
+pebble install --emulator gabbro
+pebble logs
+```
+
+### Tests and checks
+
+```bash
+npm test      # node --test tests/watch.test.js
+npm run knip  # check for unused files and exports
+```
+
+## Project layout
+
+```text
+src/
+  embeddedjs/
+    main.js         # Watch entry point and button wiring
+    mound.js        # Single live screen (The Mound), prompts, touch, menu
+    game.js         # Pitching rules, batter/inning state, localStorage
+    link.js         # Relay protocol, offline queue, AppMessage bridge
+    haptics.js      # Vibration patterns and limit repeat timer
+    ink.js          # 64-color palette, fonts, text layout helper
+    shape-rect.js   # Pebble Time 2 (emery) layout and action bar
+    shape-round.js  # Pebble Time Round 2 (gabbro) circular arc layout
+    manifest.json   # Moddable Alloy module, font, and FFI manifest
+    assets/         # BigShoulders.ttf (digits 0-9 bitmap source) + OFL.txt
+  c/
+    mdbl.c          # Pebble C entrypoint starting the Moddable VM
+    natives.c       # C FFI for backlight tint, Quiet Time, touch, App Glance
+  pkjs/
+    index.js        # Phone HTTP bridge forwarding watch requests to the relay
+tests/
+  watch.test.js     # Node unit tests for game.js, link.js, and pkjs
+resources/images/   # Launcher menu icon
+store/              # Pebble Appstore icons and banners
+screenshots/        # Emulator captures for emery and gabbro
+```
+
+## Documentation
+
+- [`PRODUCT.md`](PRODUCT.md) — Product scope, users, constraints, and principles
+- [`BRAND.md`](BRAND.md) — Shared Dugout Relief brand guide, voice, and guardrails
+- [`DESIGN.md`](DESIGN.md) — Pebble watch design system, tokens, layout, and haptics
+- [`AGENTS.md`](AGENTS.md) — Technical and design rules for coding agents
+
+## License
+
+MIT License — see [`LICENSE`](LICENSE). The bundled `BigShoulders.ttf` font is
+licensed under the SIL Open Font License — see
+[`src/embeddedjs/assets/OFL.txt`](src/embeddedjs/assets/OFL.txt).

@@ -1,0 +1,27 @@
+{
+	"include": [
+		"$(MODDABLE)/examples/manifest_mod.json"
+	],
+	"modules": {
+		"*": ["./main", "./game", "./haptics", "./ink", "./link", "./mound"]
+	},
+	"platforms": {
+		"pebble/emery": { "modules": { "shape": "./shape-rect" } },
+		"pebble/gabbro": { "modules": { "shape": "./shape-round" } }
+	},
+	"resources": {
+		"*-alpha": [
+			{ "source": "./assets/BigShoulders", "size": 100, "monochrome": true, "characters": "0123456789" }
+		]
+	},
+	"ffi": {
+		"sources": ["../c/natives.c"],
+		"functions": {
+			"light_color": { "arguments": ["uint32_t"], "returns": "void" },
+			"quiet_time": { "arguments": [], "returns": "int32_t" },
+			"touch_enabled": { "arguments": [], "returns": "int32_t" },
+			"glance_put": { "arguments": ["uint32_t", "uint32_t"], "returns": "void" },
+			"glance_show": { "arguments": ["uint32_t"], "returns": "void" }
+		}
+	}
+}

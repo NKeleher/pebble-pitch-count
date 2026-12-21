@@ -1,0 +1,57 @@
+{
+  "name": "pitch-count",
+  "author": "Niall Keleher",
+  "version": "1.0.0",
+  "private": true,
+  "keywords": [
+    "pebble-app"
+  ],
+  "pebble": {
+    "sdkVersion": "3",
+    "targetPlatforms": [
+      "emery",
+      "gabbro"
+    ],
+    "enableMultiJS": true,
+    "displayName": "Dugout Relief",
+    "uuid": "a4f1a98d-9fc9-4fd5-8bdb-73e7d3d45fc1",
+    "watchapp": {
+      "watchface": false,
+      "hiddenApp": false,
+      "onlyShownOnCommunication": false
+    },
+    "resources": {
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "MENU_ICON",
+          "file": "images/menu-icon.png",
+          "menuIcon": true
+        }
+      ]
+    },
+    "messageKeys": [
+      "req",
+      "res"
+    ],
+    "usesPermissions": [
+      "LocalNetwork",
+      {
+        "name": "Internet",
+        "parameters": {
+          "domains": [
+            "dugoutrelief.com"
+          ]
+        }
+      }
+    ],
+    "projectType": "moddable"
+  },
+  "devDependencies": {
+    "knip": "^6.57.0"
+  },
+  "scripts": {
+    "knip": "knip",
+    "test": "node --test tests/watch.test.js"
+  }
+}

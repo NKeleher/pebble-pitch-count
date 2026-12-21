@@ -1,0 +1,32 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/embeddedjs/main.js",
+    "src/embeddedjs/shape-round.js",
+    "src/pkjs/index.js",
+    "tests/**/*.test.js"
+  ],
+  "project": [
+    "src/embeddedjs/**/*.js",
+    "src/pkjs/**/*.js",
+    "tests/**/*.test.js"
+  ],
+  "paths": {
+    "game": ["./src/embeddedjs/game.js"],
+    "haptics": ["./src/embeddedjs/haptics.js"],
+    "ink": ["./src/embeddedjs/ink.js"],
+    "link": ["./src/embeddedjs/link.js"],
+    "mound": ["./src/embeddedjs/mound.js"],
+    "shape": ["./src/embeddedjs/shape-rect.js"]
+  },
+  "ignoreDependencies": [
+    "pebble",
+    "commodetto"
+  ],
+  "include": [
+    "nsExports"
+  ],
+  "tags": [
+    "-lintignore"
+  ]
+}

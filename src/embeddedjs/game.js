@@ -1,0 +1,309 @@
+// The game as the watch keeps it: the current pitcher's count, the batter at
+// the plate, outs and inning. Every pitch adds one to the count Dugout Relief
+// sees; what kind of pitch it was stays here, where it marks where each batter
+// started (Little League sets rest by the first pitch to the last batter).
+//
+// Pitches count only while we field. Three outs hands the game to our
+// batters, and nothing counts until the coach takes the field again.
+//
+// A port of the C app's game.c, function for function. No screen, no clock
+// but Date.now(), no storage but localStorage: Node can run it in tests.
+
+export const PITCH = { BALL: 0, STRIKE: 1, FOUL: 2, IN_PLAY: 3, HIT_BY_PITCH: 4 };
+
+// What a change led to, for the screen to ask about.
+export const EV = { ASK_OUT: 1, THREE_OUTS: 2 }; // ASK_OUT: a ball in play, was it an out?
+
+export const SPORT = { BASEBALL: 0, SOFTBALL: 1 };
+
+const NAME_LEN = 15; // characters
+const COUNT_MAX = 999;
+const UNDO_MAX = 12;
+// Bump when the saved shape changes: older saves are then dropped, not misread.
+const VERSION = 2;
+// localStorage on the watch is one 8 KB file: a play is saved as numbers in
+// this order, so the game and its undo history fit many times over. Yes and no
+// are 1 and 0.
+const PLAY_KEYS = [
+	"count",
+	"batterFirst",
+	"balls",
+	"strikes",
+	"outs",
+	"inning",
+	"inningsPitched",
+	"batterOpen",
+	"pitchedThisInning",
+	"batting",
+	"fieldedYet",
+];
+// count: pitches by the current pitcher, this game. batterFirst: the pitch
+// number of the current (or last) batter's first pitch. inning: the innings we
+// field, from 1. inningsPitched: softball, innings this pitcher threw in.
+// batterOpen: a batter has seen a pitch and is still up. batting: our half at
+// the plate, pitches don't count. fieldedYet: the first Take the field keeps
+// inning 1.
+const unpack = (a) => {
+	const p = {}, ok = Array.isArray(a);
+	for (let i = 0; i < PLAY_KEYS.length; i++) p[PLAY_KEYS[i]] = (ok && +a[i]) || 0;
+	p.inning ||= 1;
+	return p;
+};
+const pack = (p) => {
+	const a = new Array(PLAY_KEYS.length);
+	for (let i = 0; i < PLAY_KEYS.length; i++) a[i] = +p[PLAY_KEYS[i]];
+	return a;
+};
+const KEY = "game";
+
+export let play = unpack();
+let undoStack = [];
+// What Dugout Relief says about the pitcher. limit 0: not heard yet.
+export const pitcher = { name: "", limit: 0, bands: [], sport: SPORT.BASEBALL, number: 0 };
+let bandsRaw = "";
+export let changedAt = 0; // ms; 0 never
+
+function write(touch) {
+	if (touch) changedAt = Date.now();
+	const { name, limit, sport, number } = pitcher;
+	const dump = () =>
+		JSON.stringify({
+			v: VERSION,
+			p: pack(play),
+			u: undoStack.map(pack),
+			r: [name, limit, bandsRaw, sport, number],
+			t: changedAt,
+		});
+	try {
+		localStorage.setItem(KEY, dump());
+	} catch {
+		undoStack = [];
+		try {
+			localStorage.setItem(KEY, dump());
+		} catch {}
+	}
+}
+
+export function load() {
+	let saved = null;
+	try {
+		saved = JSON.parse(localStorage.getItem(KEY));
+	} catch {}
+	if (saved?.v !== VERSION) return;
+	play = unpack(saved.p);
+	undoStack = Array.isArray(saved.u) ? saved.u.slice(-UNDO_MAX).map(unpack) : [];
+	changedAt = saved.t || 0;
+	const [name, limit, bands, sport, number] = Array.isArray(saved.r) ? saved.r : [];
+	pitcher.number = number | 0;
+	setPitcher(typeof name === "string" ? name : "", limit | 0, typeof bands === "string" ? bands : "", sport | 0, false);
+}
+
+function pushUndo() {
+	if (undoStack.length === UNDO_MAX) undoStack.shift();
+	undoStack.push({ ...play });
+}
+
+function endBatter() {
+	play.balls = 0;
+	play.strikes = 0;
+	play.batterOpen = 0; // batterFirst keeps the last batter's start
+}
+
+/** Ignored while we bat: the screen says so before it gets here. */
+export function pitch(type) {
+	if (play.batting) return 0;
+	pushUndo();
+	play.fieldedYet = 1;
+	if (play.count < COUNT_MAX) play.count++;
+	if (!play.batterOpen) {
+		play.batterFirst = play.count;
+		play.batterOpen = 1;
+	}
+	if (!play.pitchedThisInning) {
+		play.pitchedThisInning = 1;
+		play.inningsPitched++;
+	}
+	let ev = 0;
+	if (type === PITCH.BALL) {
+		if (++play.balls >= 4) endBatter(); // a walk
+	} else if (type === PITCH.STRIKE) {
+		if (++play.strikes >= 3) {
+			endBatter(); // a strikeout
+			if (play.outs < 3) play.outs++;
+			if (play.outs >= 3) ev = EV.THREE_OUTS;
+		}
+	} else if (type === PITCH.FOUL) {
+		if (play.strikes < 2) play.strikes++;
+	} else {
+		endBatter(); // in play, or hit by pitch
+		if (type === PITCH.IN_PLAY) ev = EV.ASK_OUT;
+	}
+	write(1);
+	return ev;
+}
+
+/** An out with no pitch, or "yes" to Out? */
+export function out() {
+	if (play.batting) return 0;
+	pushUndo();
+	if (play.outs < 3) play.outs++;
+	write(1);
+	return play.outs >= 3 ? EV.THREE_OUTS : 0;
+}
+
+/** A pitch counted by mistake; false at 0. */
+export function minusOne() {
+	if (play.count === 0) return false;
+	pushUndo();
+	play.count--;
+	if (play.batterFirst > play.count) {
+		// The pitch taken off was the batter's first: no batter has started.
+		play.batterFirst = play.count;
+		if (!play.balls && !play.strikes) play.batterOpen = 0;
+	}
+	write(1);
+	return true;
+}
+
+/** Three outs: our batters are up. */
+export function endFielding() {
+	if (play.batting) return;
+	pushUndo();
+	play.batting = 1;
+	// Batting first, before a pitch or an out, isn't fielding: inning 1 is next.
+	if (play.outs) play.fieldedYet = 1;
+	play.outs = 0;
+	endBatter();
+	write(1);
+}
+
+export function takeField() {
+	if (!play.batting) return;
+	pushUndo();
+	play.batting = 0;
+	// A team that bats first fields inning 1 next; everyone else moves on.
+	if (play.fieldedYet) play.inning++;
+	play.outs = 0;
+	endBatter();
+	play.pitchedThisInning = 0;
+	write(1);
+}
+
+// A new pitcher can't be undone: Dugout Relief may already have taken the
+// change, and the two would then disagree about who is pitching.
+function resetPitcherPlay() {
+	play.count = 0;
+	play.batterFirst = 0;
+	play.batterOpen = 0;
+	play.inningsPitched = 0;
+	play.pitchedThisInning = 0;
+	undoStack = [];
+}
+
+/** Also drops the undo history. The batter's balls and strikes carry over. */
+export function newPitcher() {
+	resetPitcherPlay();
+	pitcher.number++;
+	pitcher.name = ""; // Dugout Relief names them once it knows
+	write(1);
+}
+
+export function newGame(clearLimits) {
+	play = unpack();
+	undoStack = [];
+	pitcher.number++;
+	pitcher.name = "";
+	if (clearLimits) {
+		pitcher.limit = 0;
+		pitcher.bands = [];
+		pitcher.sport = SPORT.BASEBALL;
+		bandsRaw = "";
+	}
+	write(1);
+}
+
+/** A count, an out or an inning is in play: worth a "New game?". */
+export function inProgress() {
+	return play.count > 0 || play.inning > 1 || play.outs > 0 || play.batting;
+}
+
+export function undo() {
+	if (!undoStack.length) return false;
+	play = undoStack.pop();
+	write(1);
+	return true;
+}
+
+// Dugout Relief's view. Adopting its count drops the undo history, since the
+// watch's earlier states no longer describe the pitcher's game. Both return
+// true when something changed.
+export function adoptCount(count) {
+	count = Math.max(0, Math.min(count | 0, COUNT_MAX));
+	if (count === play.count) return false;
+	play.count = count;
+	if (play.batterFirst > play.count) play.batterFirst = play.count;
+	undoStack = [];
+	write(1);
+	return true;
+}
+
+/** Dugout Relief changed pitchers itself (on the phone). */
+export function adoptPitcher(number, count) {
+	if (number <= pitcher.number) return false;
+	resetPitcherPlay();
+	play.count = Math.max(0, Math.min(count | 0, COUNT_MAX));
+	pitcher.number = number;
+	pitcher.name = "";
+	write(1);
+	return true;
+}
+
+/** bands: "21:1,36:2,51:3,66:4": the pitch where rest goes up, and to how many days. */
+export function setPitcher(name, limit, bands, sport, persist = true) {
+	const nextName = typeof name === "string" ? (name.length > NAME_LEN ? name.slice(0, NAME_LEN) : name) : pitcher.name;
+	let changed = nextName !== pitcher.name || limit !== pitcher.limit || sport !== pitcher.sport;
+	pitcher.name = nextName;
+	pitcher.limit = limit;
+	pitcher.sport = sport;
+	if (typeof bands === "string" && bands !== bandsRaw) {
+		bandsRaw = bands;
+		changed = true;
+		const parsed = [];
+		if (bands) {
+			for (const part of bands.split(",")) {
+				const sep = part.indexOf(":");
+				const pitch = Number.parseInt(sep < 0 ? part : part.slice(0, sep), 10) || 0;
+				if (pitch > 0) parsed.push({ pitch, days: sep < 0 ? 0 : Number.parseInt(part.slice(sep + 1), 10) || 0 });
+			}
+			parsed.sort((a, b) => a.pitch - b.pitch);
+		}
+		pitcher.bands = parsed;
+	}
+	if (changed && persist) write(0);
+}
+
+/** Rest days a count would mean (pitch-count leagues). */
+export function restDays(pitches) {
+	let days = 0;
+	for (const b of pitcher.bands) if (pitches >= b.pitch) days = b.days;
+	return days;
+}
+
+/** The next band above `count`, or null when none is left. */
+export function nextBand(count) {
+	for (const b of pitcher.bands) if (b.pitch > count) return b;
+	return null;
+}
+
+/** The highest band the current batter has crossed since their first pitch, or 0. */
+export function bandCrossedMidBatter() {
+	if (!play.batterOpen) return 0;
+	let crossed = 0;
+	for (const b of pitcher.bands) if (play.batterFirst < b.pitch && b.pitch <= play.count) crossed = b.pitch;
+	return crossed;
+}
+
+/** The number the big display shows: pitches, or innings in softball. */
+export function headline() {
+	return pitcher.sport === SPORT.SOFTBALL ? play.inningsPitched : play.count;
+}
