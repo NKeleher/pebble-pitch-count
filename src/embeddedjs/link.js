@@ -24,7 +24,7 @@ const BASE = `${RELAY.secure ? "https" : "http"}://${RELAY.host}${RELAY.port ? `
 
 export const STATE = { WAITING: 0, OK: 1, OFFLINE: 2 };
 // What Dugout Relief changed, for the screen to say once.
-export const NEWS = { NONE: 0, INNING: 1, COUNT: 2, PITCHER: 3 };
+export const NEWS = { NONE: 0, COUNT: 1, INNING: 2, PITCHER: 3 };
 
 const RETRY_FIRST_MS = 1000;
 const RETRY_MAX_MS = 30000;
@@ -275,16 +275,20 @@ function received(b, relaySeq) {
 			softball ? game.SPORT.SOFTBALL : game.SPORT.BASEBALL,
 		);
 	}
+	let inningChanged = false;
 	if (typeof b.inning === "number" && b.inning >= 1 && theirs >= mine) {
 		const inn = b.inning | 0;
 		if (inn !== pageInning) {
 			pageInning = inn;
-			if (game.adoptInning(inn) && news < NEWS.INNING) news = NEWS.INNING;
+			if (game.adoptInning(inn)) {
+				inningChanged = true;
+				if (news < NEWS.INNING) news = NEWS.INNING;
+			}
 		}
 	}
 	// Softball innings follow the page; baseball counts follow the page once settled.
 	if (softball) {
-		if (total !== null && theirs >= mine && total !== pageSoftball) {
+		if (total !== null && theirs >= mine && (total !== pageSoftball || inningChanged)) {
 			pageSoftball = total;
 			if (game.adoptCount(total) && news < NEWS.COUNT) news = NEWS.COUNT;
 		}

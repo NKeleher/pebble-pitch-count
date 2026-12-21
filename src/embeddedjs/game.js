@@ -224,7 +224,7 @@ export function newGame(clearLimits) {
 
 /** A count, an out or an inning is in play: worth a "New game?". */
 export function inProgress() {
-	return play.count > 0 || play.inning > 1 || play.outs > 0 || play.batting;
+	return play.count > 0 || play.inningsPitched > 0 || play.inning > 1 || play.outs > 0 || !!play.batting;
 }
 
 export function undo() {
@@ -234,19 +234,34 @@ export function undo() {
 	return true;
 }
 
+const softballInns = (count) => Math.max(0, Math.min(Math.ceil(count - 1e-6), COUNT_MAX));
+const isPartialInning = (count, inns) => count > 0 && inns > Math.floor(count + 1e-6);
+
 // Dugout Relief's view. Adopting its count or inning drops the undo history,
 // since the watch's earlier states no longer describe the pitcher's game.
 export function adoptCount(count) {
 	if (pitcher.sport === SPORT.SOFTBALL) {
-		const inns = Math.max(0, Math.min(Math.ceil(count - 1e-6), COUNT_MAX));
-		if (inns === play.inningsPitched) return false;
+		const inns = softballInns(count);
+		const partial = isPartialInning(count, inns) ? 1 : 0;
+		const changed = inns !== play.inningsPitched;
+		const nextFielded = inns > 0 ? 1 : play.fieldedYet;
+		const nextPitched = changed ? partial : partial || play.pitchedThisInning;
+		if (!changed && nextFielded === play.fieldedYet && nextPitched === play.pitchedThisInning) return false;
 		play.inningsPitched = inns;
-		undoStack = [];
-		write(1);
-		return true;
+		play.fieldedYet = nextFielded;
+		play.pitchedThisInning = nextPitched;
+		if (changed) undoStack = [];
+		write(changed ? 1 : 0);
+		return changed;
 	}
 	count = Math.max(0, Math.min(count | 0, COUNT_MAX));
-	if (count === play.count) return false;
+	if (count === play.count) {
+		if (count > 0 && !play.fieldedYet) {
+			play.fieldedYet = 1;
+			write(0);
+		}
+		return false;
+	}
 	play.count = count;
 	if (count > 0) play.fieldedYet = 1;
 	if (play.batterFirst > play.count) play.batterFirst = play.count;
@@ -274,8 +289,15 @@ export function adoptInning(inning) {
 export function adoptPitcher(number, count, softball) {
 	if (number <= pitcher.number) return false;
 	resetPitcherPlay();
-	if (softball) play.inningsPitched = Math.max(0, Math.min(Math.ceil(count - 1e-6), COUNT_MAX));
-	else play.count = Math.max(0, Math.min(count | 0, COUNT_MAX));
+	if (softball) {
+		const inns = softballInns(count);
+		play.inningsPitched = inns;
+		if (inns > 0) play.fieldedYet = 1;
+		if (isPartialInning(count, inns)) play.pitchedThisInning = 1;
+	} else {
+		play.count = Math.max(0, Math.min(count | 0, COUNT_MAX));
+		if (play.count > 0) play.fieldedYet = 1;
+	}
 	pitcher.number = number;
 	pitcher.name = "";
 	write(1);

@@ -231,19 +231,50 @@ test("game.js: adoptInning (forward, backward, same-inning) and softball innings
 	assert.equal(game.adoptInning(0), true);
 	assert.equal(game.play.inning, 1);
 
-	// Softball: adoptCount updates inningsPitched (headline + innings left)
+	// Softball: adoptCount updates inningsPitched (headline + innings left), inProgress, and inning flags
+	game.newGame(true);
 	game.setPitcher("#7", 6, "", game.SPORT.SOFTBALL);
+	assert.equal(game.inProgress(), false);
 	assert.equal(game.adoptCount(2), true);
 	assert.equal(game.headline(), 2);
+	assert.equal(game.inProgress(), true);
+	assert.equal(game.play.fieldedYet, 1);
+	assert.equal(game.play.pitchedThisInning, 0);
+
+	// Partial softball total marks pitchedThisInning so the next pitch does not double-count
 	assert.equal(game.adoptCount(2.3333), true);
 	assert.equal(game.headline(), 3);
+	assert.equal(game.play.pitchedThisInning, 1);
+	game.pitch(game.PITCH.STRIKE);
+	assert.equal(game.headline(), 3);
+
+	// After adoptInning clears pitchedThisInning, re-importing the same partial total reconciles it
+	assert.equal(game.adoptInning(3), true);
+	assert.equal(game.play.pitchedThisInning, 0);
+	assert.equal(game.adoptCount(2.3333), false);
+	assert.equal(game.play.pitchedThisInning, 1);
+	game.pitch(game.PITCH.BALL);
+	assert.equal(game.headline(), 3);
+
+	// Reducing to an integer count resets pitchedThisInning
 	assert.equal(game.adoptCount(1), true);
 	assert.equal(game.headline(), 1);
+	assert.equal(game.play.pitchedThisInning, 0);
 
-	// Softball pitching change adopts incoming pitcher's innings pitched
-	assert.equal(game.adoptPitcher(game.pitcher.number + 1, 2, true), true);
-	assert.equal(game.headline(), 2);
+	// Softball pitching change with partial total sets inningsPitched, fieldedYet, and pitchedThisInning
+	game.newGame(true);
+	game.setPitcher("#8", 6, "", game.SPORT.SOFTBALL);
+	assert.equal(game.adoptPitcher(game.pitcher.number + 1, 2.3333, true), true);
+	assert.equal(game.headline(), 3);
+	assert.equal(game.inProgress(), true);
+	assert.equal(game.play.fieldedYet, 1);
+	assert.equal(game.play.pitchedThisInning, 1);
 	assert.equal(game.play.count, 0);
+	game.pitch(game.PITCH.STRIKE);
+	assert.equal(game.headline(), 3);
+	game.endFielding();
+	game.takeField();
+	assert.equal(game.play.inning, 2);
 });
 
 test("link.js: page inning changes (baseball + softball + offline heard race)", async () => {
@@ -376,11 +407,19 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		pushFromPage({ live: true, pitcherNo: pNo, inning: 3, total: 14, uniform: "12", limit: 85, bands: "21:1,36:2", sport: "baseball" });
 		await waitFor(() => game.play.count === 14);
 
-		// 5. Softball: page moves to inning 4 and credits 2 innings -> watch shows inning 4 & 2 of 6 innings (4 left)
-		pushFromPage({ live: true, pitcherNo: pNo + 1, inning: 4, total: 2, uniform: "7", limit: 6, bands: "", sport: "softball" });
-		await waitFor(() => game.pitcher.sport === game.SPORT.SOFTBALL && game.play.inning === 4 && game.headline() === 2);
-		pushFromPage({ live: true, pitcherNo: pNo + 1, inning: 5, total: 3, uniform: "7", limit: 6, bands: "", sport: "softball" });
-		await waitFor(() => game.play.inning === 5 && game.headline() === 3);
+		// 5. Softball: page moves to inning 4 with partial total (2.3333 -> 3 of 6) on pitcher change;
+		// pitchedThisInning is reconciled even though adoptInning ran after adoptPitcher.
+		pushFromPage({ live: true, pitcherNo: pNo + 1, inning: 4, total: 2.3333, uniform: "7", limit: 6, bands: "", sport: "softball" });
+		await waitFor(() => game.pitcher.sport === game.SPORT.SOFTBALL && game.play.inning === 4 && game.headline() === 3);
+		assert.equal(game.play.pitchedThisInning, 1);
+		game.pitch(game.PITCH.STRIKE);
+		assert.equal(game.headline(), 3);
+
+		// When a snapshot changes both inning and softball total, INNING outranks COUNT so prompts clear.
+		pushFromPage({ live: true, pitcherNo: pNo + 1, inning: 5, total: 4, uniform: "7", limit: 6, bands: "", sport: "softball" });
+		await waitFor(() => game.play.inning === 5 && game.headline() === 4);
+		assert.equal(newsLog.at(-1), link.NEWS.INNING);
+		assert.equal(game.play.pitchedThisInning, 0);
 
 		// Stop background polling cleanly so no ref'd timer keeps Node alive
 		globalThis.watch.connected.pebblekit = false;
