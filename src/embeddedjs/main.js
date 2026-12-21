@@ -12,12 +12,14 @@ mound.start();
 link.start(mound.refresh);
 
 // Short presses count; long Up is Undo, long Select In play, long Down the
-// menu.
+// menu. Raw presses come too, so a held key can fill until it counts.
 new Button({
 	types: ["up", "select", "down"],
 	single: true,
 	long: { delay: 500 },
+	raw: true,
 	onPush(down, type, recognizer) {
+		if (recognizer === "raw") return mound.press(type, down);
 		if (!down) return;
 		if (recognizer === "long") mound.longPress(type);
 		else mound.click(type);

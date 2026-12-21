@@ -42,11 +42,12 @@ export function layout(w, h) {
 }
 
 // The limit as a track the count fills, a notch at each rest band.
-export function gauge(l, tone) {
+// `sweep`: how much of the fill to draw (0 to 1, the limit's red sweep).
+export function gauge(l, tone, sweep) {
 	const pr = game.pitcher, r = l.bar;
 	render.fillRectangle(C.track, r.x, r.y, r.w, r.h);
 	if (!pr.limit) return;
-	const fill = Math.floor((r.w * Math.min(game.headline(), pr.limit)) / pr.limit);
+	const fill = Math.floor((r.w * Math.min(game.headline(), pr.limit) * sweep) / pr.limit);
 	if (fill > 0) render.fillRectangle(toneColor(tone), r.x, r.y, fill, r.h);
 	if (pr.sport) return; // softball: no bands
 	for (const b of pr.bands) {
@@ -57,11 +58,20 @@ export function gauge(l, tone) {
 // Where button letter z (0 B, 1 S, 2 F) sits: the action bar's thirds.
 export const letterAt = (l, z) => ({ x: l.contentW + (BAR_W >> 1), y: (l.h >> 1) + Math.floor(((z - 1) * l.h * 24) / 100) });
 
-export function buttons(l) {
+// Each key: its letter, and under it what holding it does. Key `lit` fills
+// Relief Green from the bottom, `fill` of the way (1: lit).
+const HOLD = ["Undo", "Play", "Menu"];
+export function buttons(l, lit, fill) {
 	render.fillRectangle(C.ink, l.contentW, 0, BAR_W, render.height);
+	const keyH = Math.floor((l.h * 24) / 100) - 4;
 	for (let z = 0; z < 3; z++) {
 		const c = letterAt(l, z);
-		text("BSF"[z], F.letter, C.paper, c.x - 12, c.y - (F.letter.height >> 1) - 4, 24, "center");
+		if (z === lit) {
+			const h = Math.round(keyH * fill);
+			render.fillRectangle(C.fill, l.contentW + 2, c.y + (keyH >> 1) - h, BAR_W - 4, h);
+		}
+		text("BSF"[z], F.letter, C.paper, c.x - 12, c.y - (F.letter.height >> 1) - 10, 24, "center");
+		text(HOLD[z], F.status, z === lit ? C.paper : C.track, l.contentW, c.y + 8, BAR_W, "center");
 	}
 }
 

@@ -72,11 +72,11 @@ export function layout(w) {
 // The limit as an arc the count fills: a pie in the track colour, the filled
 // part over it, and a paper pie on top that leaves a ring. A notch at each
 // rest band.
-export function gauge(l, tone) {
+export function gauge(l, tone, sweep) {
 	const pr = game.pitcher, cx = l.w >> 1, cy = l.h >> 1, outer = cx - INSET;
 	render.drawCircle(C.track, cx, cy, outer, ARC_START, ARC_START + ARC_SWEEP);
-	const sweep = pr.limit ? Math.floor((ARC_SWEEP * Math.min(game.headline(), pr.limit)) / pr.limit) : 0;
-	if (sweep > 0) render.drawCircle(toneColor(tone), cx, cy, outer, ARC_START, ARC_START + sweep);
+	const deg = pr.limit ? Math.floor((ARC_SWEEP * Math.min(game.headline(), pr.limit) * sweep) / pr.limit) : 0;
+	if (deg > 0) render.drawCircle(toneColor(tone), cx, cy, outer, ARC_START, ARC_START + deg);
 	circle(C.paper, cx, cy, outer - THICK);
 	if (!pr.limit || pr.sport) return;
 	for (const b of pr.bands) {
@@ -93,10 +93,12 @@ export const letterAt = (l, z) => ({
 	y: (l.h >> 1) + Math.floor(((z - 1) * l.glyphR) / 2),
 });
 
-export function buttons(l) {
+// Key `lit` gets a Relief Green disc behind its letter, `fill` of its size.
+export function buttons(l, lit, fill) {
 	for (let z = 0; z < 3; z++) {
 		const c = letterAt(l, z);
-		text("BSF"[z], F.letter, C.muted, c.x - 12, c.y - (F.letter.height >> 1) - 5, 24, "center");
+		if (z === lit) circle(C.fill, c.x, c.y, Math.round(16 * fill));
+		text("BSF"[z], F.letter, z === lit ? C.paper : C.muted, c.x - 12, c.y - (F.letter.height >> 1) - 5, 24, "center");
 	}
 }
 
