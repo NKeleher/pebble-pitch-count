@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import test from "node:test";
 import vm from "node:vm";
 
@@ -204,4 +205,227 @@ test("pkjs: sayReady keeps retrying past 3 failures and fit() never overflows 2 
 	const r2 = JSON.parse(raw2);
 	assert.equal(JSON.parse(r2.b).messages.length, 1);
 	assert.equal(JSON.parse(r2.b).messages[0].seq, 20);
+});
+
+test("game.js: adoptInning (forward, backward, same-inning) and softball innings adoption", () => {
+	game.newGame(true);
+	game.setPitcher("#12", 85, "21:1,36:2", game.SPORT.BASEBALL);
+	game.pitch(game.PITCH.BALL);
+	game.pitch(game.PITCH.STRIKE);
+	// Same inning keeps live count and batter state intact
+	assert.equal(game.adoptInning(1), false);
+	assert.equal(game.play.balls, 1);
+	assert.equal(game.play.strikes, 1);
+
+	// Forward inning change resets outs/batting/batter
+	game.endFielding();
+	assert.equal(game.play.batting, 1);
+	assert.equal(game.adoptInning(3), true);
+	assert.equal(game.play.inning, 3);
+	assert.equal(game.play.batting, 0);
+	assert.equal(game.play.outs, 0);
+
+	// Backward edit works and clamps invalid values
+	assert.equal(game.adoptInning(2), true);
+	assert.equal(game.play.inning, 2);
+	assert.equal(game.adoptInning(0), true);
+	assert.equal(game.play.inning, 1);
+
+	// Softball: adoptCount updates inningsPitched (headline + innings left), inProgress, and inning flags
+	game.newGame(true);
+	game.setPitcher("#7", 6, "", game.SPORT.SOFTBALL);
+	assert.equal(game.inProgress(), false);
+	assert.equal(game.adoptCount(2), true);
+	assert.equal(game.headline(), 2);
+	assert.equal(game.inProgress(), true);
+	assert.equal(game.play.fieldedYet, 1);
+	assert.equal(game.play.pitchedThisInning, 0);
+
+	// Partial softball total marks pitchedThisInning so the next pitch does not double-count
+	assert.equal(game.adoptCount(2.3333), true);
+	assert.equal(game.headline(), 3);
+	assert.equal(game.play.pitchedThisInning, 1);
+	game.pitch(game.PITCH.STRIKE);
+	assert.equal(game.headline(), 3);
+
+	// After adoptInning clears pitchedThisInning, re-importing the same partial total reconciles it
+	assert.equal(game.adoptInning(3), true);
+	assert.equal(game.play.pitchedThisInning, 0);
+	assert.equal(game.adoptCount(2.3333), false);
+	assert.equal(game.play.pitchedThisInning, 1);
+	game.pitch(game.PITCH.BALL);
+	assert.equal(game.headline(), 3);
+
+	// Reducing to an integer count resets pitchedThisInning
+	assert.equal(game.adoptCount(1), true);
+	assert.equal(game.headline(), 1);
+	assert.equal(game.play.pitchedThisInning, 0);
+
+	// Softball pitching change with partial total sets inningsPitched, fieldedYet, and pitchedThisInning
+	game.newGame(true);
+	game.setPitcher("#8", 6, "", game.SPORT.SOFTBALL);
+	assert.equal(game.adoptPitcher(game.pitcher.number + 1, 2.3333, true), true);
+	assert.equal(game.headline(), 3);
+	assert.equal(game.inProgress(), true);
+	assert.equal(game.play.fieldedYet, 1);
+	assert.equal(game.play.pitchedThisInning, 1);
+	assert.equal(game.play.count, 0);
+	game.pitch(game.PITCH.STRIKE);
+	assert.equal(game.headline(), 3);
+	game.endFielding();
+	game.takeField();
+	assert.equal(game.play.inning, 2);
+});
+
+test("link.js: page inning changes (baseball + softball + offline heard race)", async () => {
+	// Resolve Alloy bare specifiers and mock Pebble runtime globals for link.js.
+	const origSetTimeout = globalThis.setTimeout;
+	globalThis.setTimeout = (fn, ms, ...args) => {
+		const t = origSetTimeout(fn, ms, ...args);
+		if (typeof t?.unref === "function") t.unref();
+		return t;
+	};
+	const bareMap = {
+		game: new URL("../src/embeddedjs/game.js", import.meta.url).href,
+		haptics: new URL("../src/embeddedjs/haptics.js", import.meta.url).href,
+	};
+	let phoneHooks = null;
+	const sentReqs = [];
+	globalThis.trace = () => {};
+	globalThis.watch = {
+		connected: { pebblekit: true },
+		addEventListener() {},
+	};
+	globalThis.__mockPebbleMessage = class FakeMessage {
+		constructor(opts) {
+			phoneHooks = opts;
+			queueMicrotask(() => opts.onWritable?.());
+		}
+		read() {
+			return new Map([["res", this._res]]);
+		}
+		write(map) {
+			const req = JSON.parse(map.get("req"));
+			sentReqs.push(req);
+			queueMicrotask(() => phoneHooks.onWritable?.());
+			globalThis.__onWatchReq?.(req, (status, body) => {
+				this._res = JSON.stringify({ n: req.n, s: status, b: body ? JSON.stringify(body) : "" });
+				phoneHooks.onReadable.call(this);
+			});
+		}
+	};
+	globalThis.__mockPebbleVibes = { cancel() {}, pattern() {} };
+
+	const hooks = registerHooks({
+		resolve(specifier, context, nextResolve) {
+			if (specifier in bareMap) return { url: bareMap[specifier], shortCircuit: true };
+			if (specifier === "pebble/message") return { url: "data:text/javascript,export default globalThis.__mockPebbleMessage;", shortCircuit: true };
+			if (specifier === "pebble/vibes") return { url: "data:text/javascript,export default globalThis.__mockPebbleVibes;", shortCircuit: true };
+			return nextResolve(specifier, context);
+		},
+	});
+
+	try {
+		// Seed a claimed link so poll() starts immediately on GET messages.
+		ls.setItem("link", JSON.stringify({ seq: 0, acked: 0, appCount: 0, appTime: 0, id: "L1", token: "T1", code: "", after: 0, lastPost: 0, applied: 0 }));
+		game.newGame(true);
+		const pNo = game.pitcher.number;
+
+		const inbox = [];
+		let relaySeq = 0;
+		let waitReply = null;
+		const pushFromPage = (body) => {
+			inbox.push({ seq: ++relaySeq, body });
+			if (waitReply) {
+				const fn = waitReply;
+				waitReply = null;
+				fn(200, { latest: relaySeq, paired: true, messages: inbox.splice(0) });
+			}
+		};
+
+		const postedToRelay = [];
+		globalThis.__onWatchReq = (req, reply) => {
+			if (req.m === "POST") {
+				const body = JSON.parse(req.b);
+				const seq = ++relaySeq;
+				postedToRelay.push({ seq, body });
+				reply(200, { seq });
+			} else if (req.m === "GET") {
+				if (inbox.length) reply(200, { latest: relaySeq, paired: true, messages: inbox.splice(0) });
+				else waitReply = reply;
+			}
+		};
+
+		const newsLog = [];
+		const link = await import("../src/embeddedjs/link.js");
+		const waitFor = async (pred) => {
+			for (let i = 0; i < 60; i++) {
+				if (pred()) return;
+				await new Promise((r) => setTimeout(r, 10));
+			}
+			assert.fail("timed out waiting for watch state");
+		};
+		link.start((n) => {
+			if (n) newsLog.push(n);
+		});
+
+		// 1. Page sends initial baseball state at inning 1, count 10
+		pushFromPage({ live: true, pitcherNo: pNo, inning: 1, total: 10, uniform: "12", limit: 85, bands: "21:1,36:2", sport: "baseball" });
+		await waitFor(() => game.play.count === 10 && game.play.inning === 1);
+
+		// 2. Page changes inning forward (1 -> 2) and backward (2 -> 1)
+		pushFromPage({ live: true, pitcherNo: pNo, inning: 2, total: 10, uniform: "12", limit: 85, bands: "21:1,36:2", sport: "baseball" });
+		await waitFor(() => game.play.inning === 2);
+		assert.equal(newsLog.at(-1), link.NEWS.INNING);
+		pushFromPage({ live: true, pitcherNo: pNo, inning: 1, total: 10, uniform: "12", limit: 85, bands: "21:1,36:2", sport: "baseball" });
+		await waitFor(() => game.play.inning === 1);
+
+		// 3. Watch advances locally to inning 2; unchanged page echo (inning: 1) does NOT snap watch back
+		game.endFielding();
+		game.takeField();
+		assert.equal(game.play.inning, 2);
+		pushFromPage({ live: true, pitcherNo: pNo, inning: 1, total: 10, uniform: "12", limit: 85, bands: "21:1,36:2", sport: "baseball" });
+		await new Promise((r) => setTimeout(r, 40));
+		assert.equal(game.play.inning, 2);
+
+		// 4. Offline race: watch goes offline, counts 2 pitches (10 -> 12), page changes inning to 3
+		globalThis.watch.connected.pebblekit = false;
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		assert.equal(game.play.count, 12);
+		// Page queues inning 3 while watch is offline (older relaySeq than watch's upcoming POST)
+		pushFromPage({ live: true, pitcherNo: pNo, inning: 3, total: 10, uniform: "12", limit: 85, bands: "21:1,36:2", sport: "baseball" });
+		// Watch comes back online: POST lands at newer relaySeq, poll receives older inning-3 message
+		globalThis.watch.connected.pebblekit = true;
+		link.changed(); // nudge sendLatest immediately
+		await waitFor(() => game.play.inning === 3 && postedToRelay.some((p) => p.body.count === 12));
+		// Watch adopted inning 3 AND did not lose its 2 offline pitches!
+		assert.equal(game.play.count, 12);
+		// If the page also edited count (heard < pageChange), its newer snapshot overwrites watch count
+		pushFromPage({ live: true, pitcherNo: pNo, inning: 3, total: 14, uniform: "12", limit: 85, bands: "21:1,36:2", sport: "baseball" });
+		await waitFor(() => game.play.count === 14);
+
+		// 5. Softball: page moves to inning 4 with partial total (2.3333 -> 3 of 6) on pitcher change;
+		// pitchedThisInning is reconciled even though adoptInning ran after adoptPitcher.
+		pushFromPage({ live: true, pitcherNo: pNo + 1, inning: 4, total: 2.3333, uniform: "7", limit: 6, bands: "", sport: "softball" });
+		await waitFor(() => game.pitcher.sport === game.SPORT.SOFTBALL && game.play.inning === 4 && game.headline() === 3);
+		assert.equal(game.play.pitchedThisInning, 1);
+		game.pitch(game.PITCH.STRIKE);
+		assert.equal(game.headline(), 3);
+
+		// When a snapshot changes both inning and softball total, INNING outranks COUNT so prompts clear.
+		pushFromPage({ live: true, pitcherNo: pNo + 1, inning: 5, total: 4, uniform: "7", limit: 6, bands: "", sport: "softball" });
+		await waitFor(() => game.play.inning === 5 && game.headline() === 4);
+		assert.equal(newsLog.at(-1), link.NEWS.INNING);
+		assert.equal(game.play.pitchedThisInning, 0);
+
+		// Stop background polling cleanly so no ref'd timer keeps Node alive
+		globalThis.watch.connected.pebblekit = false;
+		if (waitReply) waitReply(404, null);
+		await new Promise((r) => origSetTimeout(r, 20));
+	} finally {
+		hooks.deregister();
+	}
 });

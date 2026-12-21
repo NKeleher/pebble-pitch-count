@@ -600,9 +600,12 @@ export function refresh(news) {
 	wake();
 	haptics.acknowledge();
 	haptics.tick(PITCH.IN_PLAY);
-	if (news === link.NEWS.PITCHER) prompt = PROMPT.NONE;
+	if (news === link.NEWS.PITCHER || news === link.NEWS.INNING) {
+		prompt = PROMPT.NONE;
+		later("prompt", 0);
+	}
 	relight();
-	say(news === link.NEWS.PITCHER ? "New pitcher" : "Count from Dugout");
+	say(news === link.NEWS.PITCHER ? "New pitcher" : news === link.NEWS.INNING ? `Inning ${game.play.inning}` : "Count from Dugout");
 }
 
 export function start() {

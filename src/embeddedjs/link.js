@@ -24,7 +24,7 @@ const BASE = `${RELAY.secure ? "https" : "http"}://${RELAY.host}${RELAY.port ? `
 
 export const STATE = { WAITING: 0, OK: 1, OFFLINE: 2 };
 // What Dugout Relief changed, for the screen to say once.
-export const NEWS = { NONE: 0, COUNT: 1, PITCHER: 2 };
+export const NEWS = { NONE: 0, COUNT: 1, INNING: 2, PITCHER: 3 };
 
 const RETRY_FIRST_MS = 1000;
 const RETRY_MAX_MS = 30000;
@@ -47,6 +47,8 @@ let lastPost = 0;
 // heard. A page count set aside (the watch had its own on the way) isn't, so
 // the page sends it again.
 let applied = 0;
+let pageInning = 0; // last inning seen from the page; unchanged echoes don't clobber local advance
+let pageSoftball = -1; // last softball innings total seen from the page
 let onChange;
 let id = ""; // the relay's link, and the watch's token for it
 let token = "";
@@ -69,6 +71,8 @@ function load() {
 		after = s.after | 0;
 		lastPost = s.lastPost | 0;
 		applied = s.applied | 0;
+		pageInning = s.pageInning | 0;
+		pageSoftball = typeof s.pageSoftball === "number" ? s.pageSoftball : -1;
 	} catch {
 		seq = acked = appCount = appTime = 0;
 	}
@@ -76,7 +80,10 @@ function load() {
 
 function save() {
 	try {
-		localStorage.setItem("link", JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied }));
+		localStorage.setItem(
+			"link",
+			JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball }),
+		);
 	} catch {}
 }
 
@@ -198,7 +205,8 @@ function unlink() {
 	retryMs = RETRY_FIRST_MS;
 	id = token = code = "";
 	acked = seq;
-	after = lastPost = applied = appCount = appTime = 0;
+	after = lastPost = applied = appCount = appTime = pageInning = 0;
+	pageSoftball = -1;
 	save();
 	onChange();
 }
@@ -246,15 +254,16 @@ function received(b, relaySeq) {
 	live = b.live !== false;
 	const mine = game.pitcher.number;
 	const theirs = typeof b.pitcherNo === "number" ? b.pitcherNo : mine;
-	// Softball's total is innings, which the watch counts itself.
-	const total = typeof b.total === "number" && b.sport !== "softball" ? b.total : null;
+	const softball = b.sport === "softball";
+	const total = typeof b.total === "number" ? b.total : null;
 	let settled = acked === seq && !inFlight && relaySeq > lastPost;
 	if (theirs > mine) {
 		const count = total ?? 0;
-		game.adoptPitcher(theirs, count);
+		game.adoptPitcher(theirs, count, softball);
+		pageSoftball = softball && total !== null ? total : -1;
 		// The watch's unsent changes were about the pitcher before.
 		acked = seq;
-		confirmed(count);
+		confirmed(softball ? 0 : count);
 		news = NEWS.PITCHER;
 		settled = true;
 	}
@@ -263,15 +272,31 @@ function received(b, relaySeq) {
 			b.uniform ? `#${b.uniform}` : "",
 			b.limit,
 			typeof b.bands === "string" ? b.bands : null,
-			b.sport === "softball" ? game.SPORT.SOFTBALL : game.SPORT.BASEBALL,
+			softball ? game.SPORT.SOFTBALL : game.SPORT.BASEBALL,
 		);
 	}
-	// Its count wins when the watch has nothing of its own still on the way.
-	if (total !== null && theirs >= mine && settled) {
-		if (game.adoptCount(total) && news === NEWS.NONE) news = NEWS.COUNT;
+	let inningChanged = false;
+	if (typeof b.inning === "number" && b.inning >= 1 && theirs >= mine) {
+		const inn = b.inning | 0;
+		if (inn !== pageInning) {
+			pageInning = inn;
+			if (game.adoptInning(inn)) {
+				inningChanged = true;
+				if (news < NEWS.INNING) news = NEWS.INNING;
+			}
+		}
+	}
+	// Softball innings follow the page; baseball counts follow the page once settled.
+	if (softball) {
+		if (total !== null && theirs >= mine && (total !== pageSoftball || inningChanged)) {
+			pageSoftball = total;
+			if (game.adoptCount(total) && news < NEWS.COUNT) news = NEWS.COUNT;
+		}
+	} else if (total !== null && theirs >= mine && settled) {
+		if (game.adoptCount(total) && news < NEWS.COUNT) news = NEWS.COUNT;
 		confirmed(total);
 	}
-	if (total === null || theirs < mine || settled) applied = Math.max(applied, relaySeq);
+	if (softball || total === null || theirs < mine || settled) applied = Math.max(applied, relaySeq);
 	if (typeof b.tapCount === "boolean" && b.tapCount !== tap) {
 		tap = b.tapCount;
 		try {

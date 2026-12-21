@@ -224,7 +224,7 @@ export function newGame(clearLimits) {
 
 /** A count, an out or an inning is in play: worth a "New game?". */
 export function inProgress() {
-	return play.count > 0 || play.inning > 1 || play.outs > 0 || play.batting;
+	return play.count > 0 || play.inningsPitched > 0 || play.inning > 1 || play.outs > 0 || !!play.batting;
 }
 
 export function undo() {
@@ -234,24 +234,70 @@ export function undo() {
 	return true;
 }
 
-// Dugout Relief's view. Adopting its count drops the undo history, since the
-// watch's earlier states no longer describe the pitcher's game. Both return
-// true when something changed.
+const softballInns = (count) => Math.max(0, Math.min(Math.ceil(count - 1e-6), COUNT_MAX));
+const isPartialInning = (count, inns) => count > 0 && inns > Math.floor(count + 1e-6);
+
+// Dugout Relief's view. Adopting its count or inning drops the undo history,
+// since the watch's earlier states no longer describe the pitcher's game.
 export function adoptCount(count) {
+	if (pitcher.sport === SPORT.SOFTBALL) {
+		const inns = softballInns(count);
+		const partial = isPartialInning(count, inns) ? 1 : 0;
+		const changed = inns !== play.inningsPitched;
+		const nextFielded = inns > 0 ? 1 : play.fieldedYet;
+		const nextPitched = changed ? partial : partial || play.pitchedThisInning;
+		if (!changed && nextFielded === play.fieldedYet && nextPitched === play.pitchedThisInning) return false;
+		play.inningsPitched = inns;
+		play.fieldedYet = nextFielded;
+		play.pitchedThisInning = nextPitched;
+		if (changed) undoStack = [];
+		write(changed ? 1 : 0);
+		return changed;
+	}
 	count = Math.max(0, Math.min(count | 0, COUNT_MAX));
-	if (count === play.count) return false;
+	if (count === play.count) {
+		if (count > 0 && !play.fieldedYet) {
+			play.fieldedYet = 1;
+			write(0);
+		}
+		return false;
+	}
 	play.count = count;
+	if (count > 0) play.fieldedYet = 1;
 	if (play.batterFirst > play.count) play.batterFirst = play.count;
 	undoStack = [];
 	write(1);
 	return true;
 }
 
+/** Dugout Relief changed the inning on the phone (forward or back). */
+export function adoptInning(inning) {
+	inning = Math.max(1, Math.min(inning | 0, 99));
+	if (inning === play.inning) return false;
+	play.inning = inning;
+	if (inning > 1) play.fieldedYet = 1;
+	play.outs = 0;
+	play.batting = 0;
+	play.pitchedThisInning = 0;
+	endBatter();
+	undoStack = [];
+	write(1);
+	return true;
+}
+
 /** Dugout Relief changed pitchers itself (on the phone). */
-export function adoptPitcher(number, count) {
+export function adoptPitcher(number, count, softball) {
 	if (number <= pitcher.number) return false;
 	resetPitcherPlay();
-	play.count = Math.max(0, Math.min(count | 0, COUNT_MAX));
+	if (softball) {
+		const inns = softballInns(count);
+		play.inningsPitched = inns;
+		if (inns > 0) play.fieldedYet = 1;
+		if (isPartialInning(count, inns)) play.pitchedThisInning = 1;
+	} else {
+		play.count = Math.max(0, Math.min(count | 0, COUNT_MAX));
+		if (play.count > 0) play.fieldedYet = 1;
+	}
 	pitcher.number = number;
 	pitcher.name = "";
 	write(1);
