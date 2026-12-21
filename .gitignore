@@ -58,3 +58,6 @@ node_modules/
 build/
 .lock-waf*
 src/c/mc.ffi.c
+.agent/skills/impeccable/
+.agents/hooks.json
+.impeccable/config.json

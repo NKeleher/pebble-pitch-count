@@ -12,7 +12,7 @@
 // Natives.* are the C calls in src/c/natives.c.
 import * as game from "game";
 import * as haptics from "haptics";
-import { C, F, TONE, render, text, toneColor, width } from "ink";
+import { C, F, render, text, width } from "ink";
 import * as link from "link";
 import * as shape from "shape";
 
@@ -20,6 +20,7 @@ const { PITCH, EV, SPORT } = game;
 
 const TINT = { red: 0xff0000, orange: 0xff5500, white: 0xffffff };
 const STALE_GAME_S = 6 * 60 * 60; // a game left this long is probably over
+const IDLE_LIGHT_MS = 15 * 60 * 1000; // turn backlight off if forgotten open after a game
 // A tap counts when it is deliberate: held this long, and barely moved.
 const TAP_MIN_MS = 30; // a quick tap is 50-120 ms; shorter is a brush
 const TAP_MAX_MS = 800;
@@ -34,54 +35,67 @@ const PROMPT_WORDS = [, ["Out? Press S", "Safe? Next pitch"], ["Three outs", "Pr
 const S_NOW = [, "Out", "Bat", "Start"];
 const ZONE_LABEL = ["Ball", "Strike", "Foul"];
 const KEY = { up: 0, select: 1, down: 2 };
+const ACT = { FIELD: 0, BAT: 1, HBP: 2, OUT: 3, MINUS: 4, PITCHER: 5, PHONE: 6, NEW: 7, UNLINK: 8 };
 
 const L = shape.layout(render.width, render.height);
-let menu = null; // { items: [[label, run]], at }
+let menu = null; // { items: [[label, act]], at }
 let prompt = PROMPT.NONE;
 let notice = "";
 let flash = null; // [key, words]: what a touch counted, beside its letter
 let promptAt = 0;
-const timers = {}; // prompt, notice, flash, anim
+const timers = {}; // prompt, notice, flash, anim, idle
 let tinted = false;
+let lightOn = false;
 let drawn = false;
 let lastQuiet = -1;
 
+// Keep the light on during active play, but release it after 15 min idle.
+function wake() {
+	if (!lightOn) {
+		watch.light(true);
+		lightOn = true;
+	}
+	if (timers.idle) clearTimeout(timers.idle);
+	timers.idle = setTimeout(() => {
+		timers.idle = null;
+		lightOn = false;
+		watch.light(false);
+	}, IDLE_LIGHT_MS);
+}
+
 // ── What to say ──────────────────────────────────────────────────────────────
 const plural = (v, one, many) => `${v} ${v === 1 ? one : many}`;
-// Dugout Relief's words: "1 rest day", "2 rest days", "no rest day".
 const restWords = (days) => (days ? plural(days, "rest day", "rest days") : "no rest day");
-const heard = () => game.pitcher.limit > 0; // Dugout Relief has told us about the pitcher
 
-// Two short lines and how loud to say them. `tight`: the shorter wording, for
-// a line that doesn't fit.
+// Two short lines and their gauge colour (`C.fill`, `C.warn`, or `C.error`).
 function sentence(tight) {
 	const finish = tight ? "Finish batter" : "Finish the batter";
 	const p = game.play, pr = game.pitcher;
-	if (p.batting) return ["We're batting", "Press S to field", TONE.NORMAL];
-	if (link.code) return [`Code ${link.code.slice(0, 4)} ${link.code.slice(4)}`, tight ? "Dugout Settings" : "Dugout Relief Settings", TONE.NORMAL];
-	if (!link.linked()) return ["Getting a code", "", TONE.NORMAL];
-	if (!heard()) return ["Open Dugout Relief", "for limits", TONE.NORMAL];
-	if (!link.live) return ["Start the game", "in Dugout Relief", TONE.NORMAL];
+	if (p.batting) return ["We're batting", "Press S to field", C.fill];
+	if (link.code) return [`Code ${link.code.slice(0, 4)} ${link.code.slice(4)}`, tight ? "Dugout Settings" : "Dugout Relief Settings", C.fill];
+	if (!link.linked()) return ["Getting a code", "", C.fill];
+	if (!pr.limit) return ["Open Dugout Relief", "for limits", C.fill];
+	if (!link.live) return ["Start the game", "in Dugout Relief", C.fill];
 	if (pr.sport === SPORT.SOFTBALL) {
 		const left = pr.limit - p.inningsPitched;
-		if (left <= 0) return ["At the limit", "Finish the inning", TONE.ERROR];
-		return [plural(left, "inning left", "innings left"), "", left === 1 ? TONE.WARN : TONE.NORMAL];
+		if (left <= 0) return ["At the limit", "Finish the inning", C.error];
+		return [plural(left, "inning left", "innings left"), "", left === 1 ? C.warn : C.fill];
 	}
-	if (p.count >= pr.limit) return ["At the limit", p.batterOpen ? finish : "Change pitchers", TONE.ERROR];
+	if (p.count >= pr.limit) return ["At the limit", p.batterOpen ? finish : "Change pitchers", C.error];
 	// Little League: the batter can be finished, and rest goes by the count
 	// when they came up.
-	if (game.bandCrossedMidBatter()) return [finish, `Still ${restWords(game.restDays(p.batterFirst))}`, TONE.WARN];
+	if (game.bandCrossedMidBatter()) return [finish, `Still ${restWords(game.restDays(p.batterFirst))}`, C.warn];
 	const band = game.nextBand(p.count);
 	const toLimit = pr.limit - p.count;
 	const to = band && band.pitch - p.count < toLimit ? band.pitch - p.count : toLimit;
-	return [to === toLimit ? `${to} to the limit` : `${to} to ${restWords(band.days)}`, "", to <= 2 ? TONE.WARN : TONE.NORMAL];
+	return [to === toLimit ? `${to} to the limit` : `${to} to ${restWords(band.days)}`, "", to <= 2 ? C.warn : C.fill];
 }
 
 // The link to Dugout Relief, in a word or two. Not "sync": in Dugout Relief
 // that's the account feature.
 function statusWords() {
 	if (link.state === link.STATE.OFFLINE) return "No signal"; // how many wait shows under the count
-	if (link.code || (link.state === link.STATE.WAITING && !heard())) return "Not linked";
+	if (link.code || (link.state === link.STATE.WAITING && !game.pitcher.limit)) return "Not linked";
 	if (link.state === link.STATE.WAITING) return "Connecting";
 	if (link.waiting()) return "Sending";
 	return Natives.quiet_time() ? "Quiet Time" : "Up to date";
@@ -115,10 +129,7 @@ function animate(fx) {
 	let ms = 0;
 	for (const k in fx) if (fx[k] !== undefined && MS[k]) ms = Math.max(ms, MS[k]);
 	anim = ms ? { ...fx, ms, start: Date.now() } : null;
-	// Hold starting from rest, or releasing a hold early, only touches the button zone.
-	const holdOnly =
-		!menu &&
-		((!prev && anim?.hold !== undefined && ms === MS.hold) || (!anim && prev?.hold !== undefined && prev.ms === MS.hold));
+	const holdOnly = !menu && ((!prev && anim?.hold !== undefined && ms === MS.hold) || (!anim && prev?.hold !== undefined && prev.ms === MS.hold));
 	frame(!holdOnly);
 }
 
@@ -132,33 +143,21 @@ function frame(full) {
 		redraw();
 	} else {
 		const sNow = S_NOW[prompt] ?? (game.play.batting ? "Field" : null);
+		const sOnly = prompt > PROMPT.OUT || game.play.batting;
 		if (!anim) {
-			if (!prev || prev.slide || prev.sweep || prev.drain || !shape.drawButtons(L, -1, 1, sNow)) redraw();
+			if (!prev || prev.slide || prev.sweep || prev.drain || !shape.drawButtons(L, -1, 1, sNow, sOnly)) redraw();
 		} else if (anim.hold !== undefined) {
-			shape.drawButtons(L, anim.hold, Math.min(1, elapsed / MS.hold), sNow);
+			shape.drawButtons(L, anim.hold, Math.min(1, elapsed / MS.hold), sNow, sOnly);
+		} else if (anim.drain && prompt === PROMPT.OUT && !anim.slide && !anim.sweep && (anim.key === undefined || elapsed < MS.key)) {
+			const pb = L.prompt ?? L.sentence, dx = pb.x + 10, dw = pb.w - 20, dy = pb.y + pb.h - 6;
+			render.begin(dx, dy, dw, 3);
+			render.fillRectangle(C.ink, dx, dy, dw, 3);
+			render.fillRectangle(C.track, dx, dy, Math.round(dw * Math.max(0, 1 - (now - promptAt) / MS.drain)), 3);
+			render.end();
 		} else {
-			let redrawn = false;
-			if (anim.key !== undefined && elapsed >= MS.key) {
-				anim.key = undefined;
-				if (!shape.drawButtons(L, -1, 1, sNow)) {
-					redraw();
-					redrawn = true;
-				}
-			}
-			if (!redrawn) {
-				if (anim.slide) {
-					if (elapsed >= MS.slide) anim.slide = 0;
-					redraw();
-				} else if (anim.sweep && elapsed < MS.sweep) {
-					if (!shape.drawGauge?.(L, TONE.ERROR, eased(MS.sweep))) redraw();
-				} else if (anim.drain && prompt === PROMPT.OUT) {
-					const s = L.sentence, rx = L.round ? s.x - 6 : s.x, dw = (L.round ? s.w + 12 : s.w) - 20, dy = s.y + s.h - 6;
-					render.begin(rx + 10, dy, dw, 3);
-					render.fillRectangle(C.ink, rx + 10, dy, dw, 3);
-					render.fillRectangle(C.track, rx + 10, dy, Math.round(dw * Math.max(0, 1 - (now - promptAt) / MS.drain)), 3);
-					render.end();
-				} else redraw();
-			}
+			if (anim.slide && elapsed >= MS.slide) anim.slide = 0;
+			if (anim.key !== undefined && elapsed >= MS.key) anim.key = undefined;
+			redraw();
 		}
 	}
 
@@ -186,8 +185,9 @@ function drawMound() {
 	shape.gauge(L, tone, anim?.sweep ? eased(MS.sweep) : 1);
 	const held = anim ? Date.now() - anim.start : 0;
 	const sNow = S_NOW[prompt] ?? (p.batting ? "Field" : null);
-	if (anim && anim.hold !== undefined) shape.buttons(L, anim.hold, Math.min(1, held / MS.hold), sNow);
-	else shape.buttons(L, anim && anim.key !== undefined && held < MS.key ? anim.key : -1, 1, sNow);
+	const sOnly = prompt > PROMPT.OUT || p.batting;
+	if (anim && anim.hold !== undefined) shape.buttons(L, anim.hold, Math.min(1, held / MS.hold), sNow, sOnly);
+	else shape.buttons(L, anim && anim.key !== undefined && held < MS.key ? anim.key : -1, 1, sNow, sOnly);
 
 	// Name, and the link in words.
 	const name = pr.name || (pr.number ? "New pitcher" : "Pitcher");
@@ -208,22 +208,28 @@ function drawMound() {
 	// A name that won't fit beside the status steps down a size before it's cut.
 	const nf = width(name, F.name) > nw ? F.row : F.name;
 	text(name, nf, C.ink, nx, L.name.y + (nf === F.row ? 3 : 0), nw, align);
-	text(status, F.status, C.ink, sx, L.status.y, sw, L.round ? "center" : "right");
+	text(status, F.status, link.state === link.STATE.OFFLINE ? C.warn : C.muted, sx, L.status.y, sw, L.round ? "center" : "right");
 
 	const num = String(game.headline());
-	render.drawText(num, F.count, tone === TONE.ERROR ? C.error : p.batting ? C.muted : C.ink, L.count.x + ((L.count.w - width(num, F.count)) >> 1), L.count.y);
+	render.drawText(num, F.count, tone === C.error ? C.error : p.batting ? C.muted : C.ink, L.count.x + ((L.count.w - width(num, F.count)) >> 1), L.count.y);
 
 	// "of 85", and what Dugout Relief has when it's behind: how old it is
 	// matters more than "of 85", which the bar also shows.
-	const of = heard() ? (pr.sport === SPORT.SOFTBALL ? `of ${pr.limit} innings` : `of ${pr.limit}`) : "";
+	const of = pr.limit ? (pr.sport === SPORT.SOFTBALL ? `of ${pr.limit} innings` : `of ${pr.limit}`) : "";
 	let line = of;
 	const ww = waitingWords();
 	if (ww) {
 		const short = ww.at(-1);
 		const tries = [of ? `${of} · ${ww[0]}` : ww[0], ...ww.slice(0, -1), of ? `${of} · ${short}` : short, short];
-		line = tries.find((t) => width(t, F.of) <= L.of.w) ?? short;
+		line = short;
+		for (let i = 0; i < tries.length; i++) {
+			if (width(tries[i], F.of) <= L.of.w) {
+				line = tries[i];
+				break;
+			}
+		}
 	}
-	text(line, F.of, ww && link.state === link.STATE.OFFLINE ? C.warn : C.ink, L.of.x, L.of.y, L.of.w, "center");
+	text(line, F.of, ww && link.state === link.STATE.OFFLINE ? C.warn : C.muted, L.of.x, L.of.y, L.of.w, "center");
 
 	// The sentence: what comes next, in Warning or Error when it matters.
 	const s = L.sentence, lh = s.h >> 1;
@@ -238,7 +244,7 @@ function drawMound() {
 		b = moved;
 		a = a.slice(0, sp);
 	}
-	const sc = tone === TONE.NORMAL ? C.ink : toneColor(tone);
+	const sc = tone === C.fill ? C.ink : tone;
 	text(a, sf, sc, s.x, b ? s.y : s.y + (lh >> 1) - 2, s.w, "center");
 	text(b, sf, sc, s.x, s.y + lh - 2, s.w, "center");
 
@@ -246,6 +252,7 @@ function drawMound() {
 	// the right (on Round 2 it's with the status).
 	if (L.showRow) {
 		const r = L.row, bs = `${p.balls}-${p.strikes}`, bw = width(bs, F.row);
+		if (L.ruleY) render.fillRectangle(C.track, r.x, L.ruleY, r.w, 1);
 		let x = L.round ? r.x + ((r.w - bw - 40) >> 1) : r.x;
 		if (!L.round) text(`Inning ${p.inning}`, F.row, C.ink, r.x, r.y, r.w, "right");
 		text(bs, F.row, C.ink, x, r.y, bw + 4);
@@ -269,12 +276,15 @@ function drawMound() {
 	const up = anim?.slide ? Math.round((1 - eased(MS.slide)) * 12) : 0;
 	if (prompt) {
 		const [pa, pb] = PROMPT_WORDS[prompt];
-		// On Round 2 the box also covers "of 85", which would peek out above it.
-		const rx = L.round ? s.x - 6 : s.x, rw = L.round ? s.w + 12 : s.w;
-		const ry = (L.round ? L.of.y + 2 : s.y) + up, rh = L.round ? s.y + s.h - L.of.y - 2 : s.h;
+		const box = L.prompt ?? s;
+		const rx = box.x, rw = box.w, ry = box.y + up, rh = box.h;
 		render.drawRoundRect(rx, ry, rw, rh, C.ink, 6);
-		text(pa, width(pa, L.fSentence) > rw - 4 ? F.sentenceSmall : L.fSentence, C.paper, rx, ry - 3, rw, "center");
-		text(pb, F.status, C.paper, rx, ry + (rh >> 1) + 4, rw, "center");
+		const pf = width(pa, L.fSentence) > rw - 8 ? F.sentenceSmall : L.fSentence;
+		const innerH = prompt === PROMPT.OUT ? rh - 8 : rh;
+		const pairH = pf.height + F.status.height - 4;
+		const py = ry + ((innerH - pairH) >> 1) - 4;
+		text(pa, pf, C.paper, rx, py, rw, "center");
+		text(pb, F.status, C.track, rx, py + pf.height - 2, rw, "center");
 		// Out on the play? runs out: an empty bar is "not out".
 		if (prompt === PROMPT.OUT) {
 			const left = Math.max(0, 1 - (Date.now() - promptAt) / MS.drain);
@@ -289,22 +299,32 @@ function drawMound() {
 }
 
 // The menu: a list on Relief Green, Up and Down to move, Select to choose.
-// The chosen row stays in the middle; the rest scroll past it.
+// Round 2 centers the chosen row in the widest chord; Time 2 fills 5 rows cleanly.
 function drawMenu() {
-	const rowH = 36, W = render.width, H = render.height;
+	const rowH = 36, W = render.width, H = render.height, headH = L.round ? 34 : 26;
 	render.begin();
 	render.fillRectangle(C.fill, 0, 0, W, H);
-	menu.items.forEach(([label], i) => {
-		const y = ((H - rowH) >> 1) + (i - menu.at) * rowH;
-		if (y + rowH < 0 || y > H) return;
-		const inset = shape.menuInset(y, rowH), w = W - inset * 2;
+	const pos = `${menu.at + 1} / ${menu.items.length}`;
+	if (L.round) {
+		text(`Menu · ${pos}`, F.status, C.track, 40, 16, W - 80, "center");
+	} else {
+		text("Menu", F.status, C.paper, 10, 5, W - 20, "left");
+		text(pos, F.status, C.track, 10, 5, W - 20, "right");
+		render.fillRectangle(C.track, 10, headH - 2, W - 20, 1);
+	}
+	const first = Math.max(0, Math.min(menu.at - 2, menu.items.length - 5));
+	for (let i = 0; i < menu.items.length; i++) {
+		const label = menu.items[i][0];
+		const y = L.round ? ((H - rowH) >> 1) + (i - menu.at) * rowH : headH + 6 + (i - first) * rowH;
+		if (y < headH || y + rowH > H - (L.round ? 14 : 4)) continue;
+		const inset = shape.menuInset ? shape.menuInset(y, rowH) : 10, w = W - inset * 2;
 		// A label too wide for its row drops a size; on the round edge, where
 		// even that won't fit, the row is left out rather than cut to "Tak…".
 		const f = width(label, F.menu) <= w ? F.menu : F.row;
-		if (i !== menu.at && width(label, f) > w) return;
+		if (i !== menu.at && width(label, f) > w) continue;
 		if (i === menu.at) render.drawRoundRect(inset - 4, y, w + 8, rowH, C.paper, 8);
-		text(label, f, i === menu.at ? C.fill : C.paper, inset, y + (f === F.menu ? 2 : 7), w, L.round ? "center" : "left");
-	});
+		text(label, f, i === menu.at ? C.fill : C.paper, inset, y + (f === F.menu ? -1 : 4), w, L.round ? "center" : "left");
+	}
 	render.end();
 }
 
@@ -329,12 +349,14 @@ function redraw() {
 }
 
 // A prompt, notice or flash, cleared after `ms` (never, without it).
-function later(name, ms, done) {
+function later(name, ms) {
 	if (timers[name]) clearTimeout(timers[name]);
 	timers[name] = ms
 		? setTimeout(() => {
 				timers[name] = null;
-				done();
+				if (name === "prompt") prompt = PROMPT.NONE;
+				else if (name === "notice") notice = "";
+				else flash = null;
 				redraw();
 			}, ms)
 		: null;
@@ -344,15 +366,13 @@ function showPrompt(p, fx) {
 	prompt = p;
 	promptAt = Date.now();
 	// No answer to Out? in 2.5 s: not an out.
-	later("prompt", p === PROMPT.OUT ? MS.drain : 0, () => (prompt = PROMPT.NONE));
+	later("prompt", p === PROMPT.OUT ? MS.drain : 0);
 	animate(p ? { ...fx, slide: 1, drain: p === PROMPT.OUT || undefined } : { ...fx });
 }
 
-const clearPrompt = () => showPrompt(PROMPT.NONE);
-
 function say(msg) {
 	notice = msg;
-	later("notice", 2000, () => (notice = ""));
+	later("notice", 2000);
 	animate({ slide: 1 });
 }
 
@@ -365,12 +385,11 @@ function light(tint) {
 }
 
 // ── Actions ──────────────────────────────────────────────────────────────────
-// Every change: clear any prompt, change the game, tell Dugout Relief, then
+// Every change: clear any prompt, tell Dugout Relief, refresh glance, then
 // show it with `fx` (Motion).
-function act(change, fx = {}) {
+function finish(ev, fx = {}) {
 	prompt = PROMPT.NONE;
 	later("prompt", 0);
-	const ev = change();
 	link.changed();
 	glance();
 	if (ev & EV.THREE_OUTS) showPrompt(PROMPT.INNING, fx);
@@ -382,41 +401,41 @@ function act(change, fx = {}) {
 function pitch(type, key) {
 	if (game.play.batting) return say("Not counted");
 	const fx = { key };
-	act(() => {
-		const pr = game.pitcher, before = game.headline(), countBefore = game.play.count;
-		const ev = game.pitch(type);
-		const now = game.headline(), count = game.play.count;
-		if (pr.limit && pr.sport === SPORT.SOFTBALL) {
-			if (now !== before && now >= pr.limit) {
-				haptics.limit();
-				light(TINT.red);
-				fx.sweep = 1;
-			} else if (now !== before && pr.limit - now === 1) {
-				haptics.buzz(haptics.NEAR);
-			} else {
-				haptics.tick(type);
-				if (now < pr.limit) light(TINT.white);
-			}
-		} else if (pr.limit) {
-			if (countBefore < pr.limit && count >= pr.limit) {
-				haptics.limit();
-				light(TINT.red);
-				fx.sweep = 1;
-			} else if (pr.bands.some((b) => countBefore < b.pitch && b.pitch <= count)) {
-				haptics.buzz(haptics.BAND);
-				light(TINT.orange);
-			} else if (Math.min(game.nextBand(count)?.pitch ?? pr.limit, pr.limit) - count === 2) {
-				haptics.buzz(haptics.NEAR);
-			} else {
-				haptics.tick(type);
-				if (count < pr.limit) light(TINT.white);
-			}
+	const pr = game.pitcher, before = game.headline(), countBefore = game.play.count;
+	const ev = game.pitch(type);
+	const now = game.headline(), count = game.play.count;
+	if (pr.limit && pr.sport === SPORT.SOFTBALL) {
+		if (now !== before && now >= pr.limit) {
+			haptics.limit();
+			light(TINT.red);
+			fx.sweep = 1;
+		} else if (now !== before && pr.limit - now === 1) {
+			haptics.buzz(haptics.PAT.NEAR);
 		} else {
 			haptics.tick(type);
-			light(TINT.white);
+			if (now < pr.limit) light(TINT.white);
 		}
-		return ev;
-	}, fx);
+	} else if (pr.limit) {
+		let crossed = false;
+		for (const b of pr.bands) if (countBefore < b.pitch && b.pitch <= count) crossed = true;
+		if (countBefore < pr.limit && count >= pr.limit) {
+			haptics.limit();
+			light(TINT.red);
+			fx.sweep = 1;
+		} else if (crossed) {
+			haptics.buzz(haptics.PAT.BAND);
+			light(TINT.orange);
+		} else if (Math.min(game.nextBand(count)?.pitch ?? pr.limit, pr.limit) - count === 2) {
+			haptics.buzz(haptics.PAT.NEAR);
+		} else {
+			haptics.tick(type);
+			if (count < pr.limit) light(TINT.white);
+		}
+	} else {
+		haptics.tick(type);
+		light(TINT.white);
+	}
+	finish(ev, fx);
 }
 
 // A count that went back, here or on the page: red only while still at the
@@ -428,75 +447,74 @@ function relight() {
 }
 
 // Undo and Take off 1 pitch: nothing to take back is said, not felt.
-function takeBack(change, none) {
-	if (!change()) return say(none);
-	haptics.buzz(haptics.UNDO);
-	act(() => 0);
+function takeBack(ok, none) {
+	if (!ok) return say(none);
+	haptics.buzz(haptics.PAT.UNDO);
+	finish(0);
 	relight();
 }
 
-const outNoPitch = () =>
-	act(() => {
-		haptics.tick(PITCH.FOUL);
-		return game.out();
-	});
-
-// A new pitcher or game starts calm.
-const fresh = (change) =>
-	act(() => {
-		change();
-		light(TINT.white);
-	});
+function outNoPitch() {
+	haptics.tick(PITCH.FOUL);
+	finish(game.out());
+}
 
 function openMenu() {
 	const items = game.play.batting
-		? [["Take the field", () => act(game.takeField)]]
+		? [["Take the field", ACT.FIELD]]
 		: [
-				["We're batting", () => act(game.endFielding)],
-				["Hit by pitch", () => pitch(PITCH.HIT_BY_PITCH)],
-				["Out, no pitch", outNoPitch],
+				["We're batting", ACT.BAT],
+				["Hit by pitch", ACT.HBP],
+				["Out, no pitch", ACT.OUT],
 			];
-	items.push(["Take off 1 pitch", () => takeBack(game.minusOne, "Count is 0")]);
+	items.push(["Take off 1 pitch", ACT.MINUS]);
 	// Linked, pitching changes are made in Dugout Relief: it knows who's next.
 	// The line stays, so the coach knows where it went.
-	if (!link.linked()) items.push(["New pitcher", () => fresh(game.newPitcher)]);
-	else items.push(["Change pitcher on phone", () => say("Change on phone")]);
-	items.push(["New game", () => showPrompt(PROMPT.NEW_GAME)]);
-	if (link.linked()) items.push(["Unlink phone", link.forget]);
+	if (!link.linked()) items.push(["New pitcher", ACT.PITCHER]);
+	else items.push(["Change pitcher on phone", ACT.PHONE]);
+	items.push(["New game", ACT.NEW]);
+	if (link.linked()) items.push(["Unlink phone", ACT.UNLINK]);
 	menu = { items, at: 0 };
 	anim = null;
 	redraw();
 }
 
 // ── Buttons ──────────────────────────────────────────────────────────────────
-// Three outs and New game? wait for an answer: only Select and Back (not yet).
-const blocked = () => prompt === PROMPT.INNING || prompt === PROMPT.NEW_GAME;
-
 export function click(type) {
+	wake();
 	haptics.acknowledge();
 	if (menu) {
-		const item = menu.items[menu.at];
+		const id = menu.items[menu.at][1];
 		if (type === "up") menu.at = Math.max(0, menu.at - 1);
 		else if (type === "down") menu.at = Math.min(menu.items.length - 1, menu.at + 1);
 		else menu = null; // Select runs the item, Back just closes
-		redraw();
-		if (type === "select") item[1]();
+		if (type !== "select") return redraw();
+		if (id === ACT.FIELD) { game.takeField(); finish(0); }
+		else if (id === ACT.BAT) { game.endFielding(); finish(0); }
+		else if (id === ACT.HBP) pitch(PITCH.HIT_BY_PITCH);
+		else if (id === ACT.OUT) outNoPitch();
+		else if (id === ACT.MINUS) takeBack(game.minusOne(), "Count is 0");
+		else if (id === ACT.PITCHER) { game.newPitcher(); light(TINT.white); finish(0); }
+		else if (id === ACT.PHONE) say("Change on phone");
+		else if (id === ACT.NEW) showPrompt(PROMPT.NEW_GAME);
+		else if (id === ACT.UNLINK) link.forget();
 		return;
 	}
 	if (type === "select") {
 		if (prompt === PROMPT.OUT) return outNoPitch();
-		if (prompt === PROMPT.INNING) return act(game.endFielding);
-		if (prompt === PROMPT.NEW_GAME) return fresh(game.newGame);
-		if (game.play.batting) return act(game.takeField);
+		if (prompt === PROMPT.INNING) { game.endFielding(); return finish(0); }
+		if (prompt === PROMPT.NEW_GAME) { game.newGame(!link.linked()); light(TINT.white); return finish(0); }
+		if (game.play.batting) { game.takeField(); return finish(0); }
 		return pitch(PITCH.STRIKE, KEY.select);
 	}
 	if (type === "back") {
-		if (prompt) return clearPrompt(); // "not yet"
+		if (prompt) return showPrompt(PROMPT.NONE); // "not yet"
+		if (timers.idle) clearTimeout(timers.idle);
 		light(TINT.white); // everything is saved as it happens
 		watch.light(false);
 		return watch.exit();
 	}
-	if (!blocked()) pitch(type === "up" ? PITCH.BALL : PITCH.FOUL, KEY[type]);
+	if (prompt <= PROMPT.OUT) pitch(type === "up" ? PITCH.BALL : PITCH.FOUL, KEY[type]);
 }
 
 /** A key going down or up: a long press's key fills until it counts. */
@@ -511,11 +529,12 @@ export function press(type, down) {
 }
 
 export function longPress(type) {
+	wake();
 	haptics.acknowledge();
 	if (menu) return;
-	if (type === "up") takeBack(game.undo, "Nothing to undo");
+	if (type === "up") takeBack(game.undo(), "Nothing to undo");
 	else if (type === "down") openMenu();
-	else if (!blocked()) {
+	else if (prompt <= PROMPT.OUT) {
 		if (!game.play.batting) showFlash(KEY.select, "In play");
 		pitch(PITCH.IN_PLAY);
 	}
@@ -524,17 +543,18 @@ export function longPress(type) {
 // ── Touch ────────────────────────────────────────────────────────────────────
 function showFlash(key, words) {
 	flash = [key, words];
-	later("flash", 400, () => (flash = null));
+	later("flash", 400);
 }
 
 // The band a point is in (0 Ball, 1 Strike, 2 Foul): the full width, split
 // halfway between the letters, so a tap on or beside a letter is that pitch.
 function tapped(p) {
-	if (!shape.onGlass(L, p)) return;
-	const y = (z) => shape.letterAt(L, z).y;
-	const z = p.y < (y(0) + y(1)) >> 1 ? 0 : p.y < (y(1) + y(2)) >> 1 ? 1 : 2;
+	if (shape.onGlass && !shape.onGlass(L, p)) return;
+	wake();
+	const y1 = shape.letterAt(L, 1).y;
+	const z = p.y < (shape.letterAt(L, 0).y + y1) >> 1 ? 0 : p.y < (y1 + shape.letterAt(L, 2).y) >> 1 ? 1 : 2;
 	haptics.acknowledge();
-	if (blocked()) return;
+	if (prompt > PROMPT.OUT) return;
 	showFlash(z, ZONE_LABEL[z]);
 	pitch(z === 0 ? PITCH.BALL : z === 1 ? PITCH.STRIKE : PITCH.FOUL, z);
 }
@@ -562,8 +582,9 @@ function startTouch() {
 			if (!moved) tapped(s);
 			// A swipe across, like the ball leaving the bat: In play.
 			else if (Math.abs(last.x - s.x) >= SWIPE_X && Math.abs(last.y - s.y) < SWIPE_Y) {
+				wake();
 				haptics.acknowledge();
-				if (blocked()) return;
+				if (prompt > PROMPT.OUT) return;
 				showFlash(KEY.select, "In play");
 				pitch(PITCH.IN_PLAY);
 			}
@@ -576,6 +597,7 @@ function startTouch() {
 export function refresh(news) {
 	glance();
 	if (!news) return redraw();
+	wake();
 	haptics.acknowledge();
 	haptics.tick(PITCH.IN_PLAY);
 	if (news === link.NEWS.PITCHER) prompt = PROMPT.NONE;
@@ -584,9 +606,9 @@ export function refresh(news) {
 }
 
 export function start() {
-	// The light stays on for the whole game: a coach glances between pitches,
+	// The light stays on while active: a coach glances between pitches,
 	// and a dark screen means a press or tap just to read it.
-	watch.light(true);
+	wake();
 	if (game.inProgress() && game.changedAt && Date.now() - game.changedAt > STALE_GAME_S * 1000) prompt = PROMPT.NEW_GAME;
 	if (device.sensor?.Touch) startTouch();
 	watch.addEventListener("minutechange", () => {

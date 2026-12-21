@@ -63,23 +63,25 @@ export const pitcher = { name: "", limit: 0, bands: [], sport: SPORT.BASEBALL, n
 let bandsRaw = "";
 export let changedAt = 0; // ms; 0 never
 
-function write() {
+function write(touch) {
+	if (touch) changedAt = Date.now();
 	const { name, limit, sport, number } = pitcher;
-	localStorage.setItem(
-		KEY,
+	const dump = () =>
 		JSON.stringify({
 			v: VERSION,
 			p: pack(play),
 			u: undoStack.map(pack),
 			r: [name, limit, bandsRaw, sport, number],
 			t: changedAt,
-		}),
-	);
-}
-
-function save() {
-	changedAt = Date.now();
-	write();
+		});
+	try {
+		localStorage.setItem(KEY, dump());
+	} catch {
+		undoStack = [];
+		try {
+			localStorage.setItem(KEY, dump());
+		} catch {}
+	}
 }
 
 export function load() {
@@ -90,10 +92,10 @@ export function load() {
 	if (saved?.v !== VERSION) return;
 	play = unpack(saved.p);
 	undoStack = Array.isArray(saved.u) ? saved.u.slice(-UNDO_MAX).map(unpack) : [];
-	changedAt = saved.t || 0; // before setPitcher, which saves
+	changedAt = saved.t || 0;
 	const [name, limit, bands, sport, number] = Array.isArray(saved.r) ? saved.r : [];
 	pitcher.number = number | 0;
-	applyPitcher(typeof name === "string" ? name : "", limit | 0, typeof bands === "string" ? bands : "", sport | 0);
+	setPitcher(typeof name === "string" ? name : "", limit | 0, typeof bands === "string" ? bands : "", sport | 0, false);
 }
 
 function pushUndo() {
@@ -105,11 +107,6 @@ function endBatter() {
 	play.balls = 0;
 	play.strikes = 0;
 	play.batterOpen = 0; // batterFirst keeps the last batter's start
-}
-
-function addOut() {
-	if (play.outs < 3) play.outs++;
-	return play.outs >= 3 ? EV.THREE_OUTS : 0;
 }
 
 /** Ignored while we bat: the screen says so before it gets here. */
@@ -132,7 +129,8 @@ export function pitch(type) {
 	} else if (type === PITCH.STRIKE) {
 		if (++play.strikes >= 3) {
 			endBatter(); // a strikeout
-			ev = addOut();
+			if (play.outs < 3) play.outs++;
+			if (play.outs >= 3) ev = EV.THREE_OUTS;
 		}
 	} else if (type === PITCH.FOUL) {
 		if (play.strikes < 2) play.strikes++;
@@ -140,7 +138,7 @@ export function pitch(type) {
 		endBatter(); // in play, or hit by pitch
 		if (type === PITCH.IN_PLAY) ev = EV.ASK_OUT;
 	}
-	save();
+	write(1);
 	return ev;
 }
 
@@ -148,9 +146,9 @@ export function pitch(type) {
 export function out() {
 	if (play.batting) return 0;
 	pushUndo();
-	const ev = addOut();
-	save();
-	return ev;
+	if (play.outs < 3) play.outs++;
+	write(1);
+	return play.outs >= 3 ? EV.THREE_OUTS : 0;
 }
 
 /** A pitch counted by mistake; false at 0. */
@@ -163,7 +161,7 @@ export function minusOne() {
 		play.batterFirst = play.count;
 		if (!play.balls && !play.strikes) play.batterOpen = 0;
 	}
-	save();
+	write(1);
 	return true;
 }
 
@@ -176,7 +174,7 @@ export function endFielding() {
 	if (play.outs) play.fieldedYet = 1;
 	play.outs = 0;
 	endBatter();
-	save();
+	write(1);
 }
 
 export function takeField() {
@@ -188,7 +186,7 @@ export function takeField() {
 	play.outs = 0;
 	endBatter();
 	play.pitchedThisInning = 0;
-	save();
+	write(1);
 }
 
 // A new pitcher can't be undone: Dugout Relief may already have taken the
@@ -207,15 +205,21 @@ export function newPitcher() {
 	resetPitcherPlay();
 	pitcher.number++;
 	pitcher.name = ""; // Dugout Relief names them once it knows
-	save();
+	write(1);
 }
 
-export function newGame() {
+export function newGame(clearLimits) {
 	play = unpack();
 	undoStack = [];
 	pitcher.number++;
 	pitcher.name = "";
-	save();
+	if (clearLimits) {
+		pitcher.limit = 0;
+		pitcher.bands = [];
+		pitcher.sport = SPORT.BASEBALL;
+		bandsRaw = "";
+	}
+	write(1);
 }
 
 /** A count, an out or an inning is in play: worth a "New game?". */
@@ -226,7 +230,7 @@ export function inProgress() {
 export function undo() {
 	if (!undoStack.length) return false;
 	play = undoStack.pop();
-	save();
+	write(1);
 	return true;
 }
 
@@ -234,12 +238,12 @@ export function undo() {
 // watch's earlier states no longer describe the pitcher's game. Both return
 // true when something changed.
 export function adoptCount(count) {
-	count = Math.min(count, COUNT_MAX);
+	count = Math.max(0, Math.min(count | 0, COUNT_MAX));
 	if (count === play.count) return false;
 	play.count = count;
 	if (play.batterFirst > play.count) play.batterFirst = play.count;
 	undoStack = [];
-	save();
+	write(1);
 	return true;
 }
 
@@ -247,14 +251,15 @@ export function adoptCount(count) {
 export function adoptPitcher(number, count) {
 	if (number <= pitcher.number) return false;
 	resetPitcherPlay();
-	play.count = Math.min(count, COUNT_MAX);
+	play.count = Math.max(0, Math.min(count | 0, COUNT_MAX));
 	pitcher.number = number;
 	pitcher.name = "";
-	save();
+	write(1);
 	return true;
 }
 
-function applyPitcher(name, limit, bands, sport) {
+/** bands: "21:1,36:2,51:3,66:4": the pitch where rest goes up, and to how many days. */
+export function setPitcher(name, limit, bands, sport, persist = true) {
 	const nextName = typeof name === "string" ? (name.length > NAME_LEN ? name.slice(0, NAME_LEN) : name) : pitcher.name;
 	let changed = nextName !== pitcher.name || limit !== pitcher.limit || sport !== pitcher.sport;
 	pitcher.name = nextName;
@@ -274,12 +279,7 @@ function applyPitcher(name, limit, bands, sport) {
 		}
 		pitcher.bands = parsed;
 	}
-	return changed;
-}
-
-/** bands: "21:1,36:2,51:3,66:4": the pitch where rest goes up, and to how many days. */
-export function setPitcher(name, limit, bands, sport) {
-	if (applyPitcher(name, limit, bands, sport)) write();
+	if (changed && persist) write(0);
 }
 
 /** Rest days a count would mean (pitch-count leagues). */
@@ -291,7 +291,8 @@ export function restDays(pitches) {
 
 /** The next band above `count`, or null when none is left. */
 export function nextBand(count) {
-	return pitcher.bands.find((b) => b.pitch > count) ?? null;
+	for (const b of pitcher.bands) if (b.pitch > count) return b;
+	return null;
 }
 
 /** The highest band the current batter has crossed since their first pitch, or 0. */

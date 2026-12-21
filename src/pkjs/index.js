@@ -31,17 +31,17 @@ function next() {
 
 // The watch's inbox is 2 KB. A poll that fell behind can hold up to 20 of
 // the page's messages; each is the whole state, so the newest is enough.
-const ROOM = 1500;
+const ROOM = 1100;
 function fit(text) {
 	if (text.length <= ROOM) return text;
 	try {
 		const d = JSON.parse(text);
 		if (d.messages && d.messages.length > 1) {
 			d.messages = d.messages.slice(-1);
-			return JSON.stringify(d);
+			text = JSON.stringify(d);
 		}
 	} catch (err) {}
-	return text;
+	return text.length <= ROOM ? text : ""; // never overflow the watch's 2 KB inbox
 }
 
 let said = false;
@@ -51,13 +51,16 @@ function sayReady() {
 	said = true;
 	send({ n: 0 }, () => {
 		said = false;
-		if (++tries < 3) setTimeout(sayReady, 1000);
+		setTimeout(sayReady, 1000 * Math.min(++tries, 5));
 	});
 }
 
 Pebble.addEventListener("ready", () => setTimeout(sayReady, 3000));
 Pebble.addEventListener("appmessage", (e) => {
-	if (e.payload[READY] !== undefined) return setTimeout(sayReady, 500);
+	if (e.payload[READY] !== undefined) {
+		tries = 0;
+		return setTimeout(sayReady, 500);
+	}
 	let q;
 	try {
 		q = JSON.parse(e.payload.req);
@@ -69,7 +72,7 @@ Pebble.addEventListener("appmessage", (e) => {
 	if (q.t) x.setRequestHeader("Authorization", `Bearer ${q.t}`);
 	if (q.b) x.setRequestHeader("Content-Type", "application/json");
 	x.timeout = 40000;
-	x.onload = () => send({ n: q.n, s: x.status, b: fit(x.responseText) });
+	x.onload = () => send({ n: q.n, s: x.status, b: x.status >= 200 && x.status <= 299 ? fit(x.responseText) : "" });
 	x.onerror = x.ontimeout = () => send({ n: q.n, s: 0 });
 	x.send(q.b || null);
 });

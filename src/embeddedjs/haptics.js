@@ -4,9 +4,7 @@
 import Vibes from "pebble/vibes";
 
 const TICK = [[30], [30, 90, 30], [60], [120], [120]]; // ball, strike, foul, in play, hit by pitch
-export const UNDO = [30, 60, 30, 60, 30];
-export const NEAR = [80, 120, 80];
-export const BAND = [300, 150, 300];
+export const PAT = { UNDO: [30, 60, 30, 60, 30], NEAR: [80, 120, 80], BAND: [300, 150, 300] };
 const LIMIT = [500, 200, 500, 200, 500];
 
 let repeat = null;
@@ -22,7 +20,9 @@ export function setTicks(on) {
 	const next = !!on;
 	if (next === ticksOn) return;
 	ticksOn = next;
-	localStorage.setItem("ticks", next ? "1" : "0");
+	try {
+		localStorage.setItem("ticks", next ? "1" : "0");
+	} catch {}
 }
 
 export function tick(type) {

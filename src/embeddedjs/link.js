@@ -75,7 +75,9 @@ function load() {
 }
 
 function save() {
-	localStorage.setItem("link", JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied }));
+	try {
+		localStorage.setItem("link", JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied }));
+	} catch {}
 }
 
 /** Linked to a page that claimed the code. */
@@ -129,16 +131,21 @@ const phone = new Message({
 		canWrite = true;
 		flush();
 	},
+	onSuspend() {
+		canWrite = false;
+	},
 });
 function flush() {
+	while (outbox.length && !replies.has(outbox[0].n)) outbox.shift(); // drop timed-out requests
 	if (!canWrite || !outbox.length) return;
 	canWrite = false;
 	const next = outbox.shift();
 	try {
-		phone.write(new Map([["req", next]]));
+		phone.write(new Map([["req", next.j]]));
 	} catch {
 		outbox.unshift(next); // the link refused it: try again soon
 		setTimeout(() => {
+			if (!watch.connected.pebblekit) return;
 			canWrite = true;
 			flush();
 		}, 500);
@@ -166,15 +173,16 @@ function request(lane, method, path, body) {
 				reject(e);
 			}
 		});
-		outbox.push(
-			JSON.stringify({
+		outbox.push({
+			n,
+			j: JSON.stringify({
 				n,
 				m: method,
 				u: BASE + path,
 				t: token,
 				b: body ? JSON.stringify(body) : "",
 			}),
-		);
+		});
 		flush();
 	});
 }
@@ -183,7 +191,14 @@ function request(lane, method, path, body) {
 // over with a new code.
 const gone = (e) => e.message === "http 401" || e.message === "http 404";
 function unlink() {
+	if (retryTimer) {
+		clearTimeout(retryTimer);
+		retryTimer = null;
+	}
+	retryMs = RETRY_FIRST_MS;
 	id = token = code = "";
+	acked = seq;
+	after = lastPost = applied = appCount = appTime = 0;
 	save();
 	onChange();
 }
@@ -259,7 +274,9 @@ function received(b, relaySeq) {
 	if (total === null || theirs < mine || settled) applied = Math.max(applied, relaySeq);
 	if (typeof b.tapCount === "boolean" && b.tapCount !== tap) {
 		tap = b.tapCount;
-		localStorage.setItem("tap", tap ? "1" : "0");
+		try {
+			localStorage.setItem("tap", tap ? "1" : "0");
+		} catch {}
 	}
 	if (typeof b.ticks === "boolean") haptics.setTicks(b.ticks);
 	return news;

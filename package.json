@@ -6,7 +6,6 @@
   "keywords": [
     "pebble-app"
   ],
-  "dependencies": {},
   "pebble": {
     "sdkVersion": "3",
     "targetPlatforms": [
@@ -47,5 +46,12 @@
       }
     ],
     "projectType": "moddable"
+  },
+  "devDependencies": {
+    "knip": "^6.57.0"
+  },
+  "scripts": {
+    "knip": "knip",
+    "test": "node --test tests/watch.test.js"
   }
 }
