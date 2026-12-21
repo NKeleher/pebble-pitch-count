@@ -44,29 +44,34 @@ const PLAY_KEYS = [
 // the plate, pitches don't count. fieldedYet: the first Take the field keeps
 // inning 1.
 const unpack = (a) => {
-	const p = {};
-	PLAY_KEYS.forEach((k, i) => (p[k] = +(Array.isArray(a) && a[i]) || 0));
+	const p = {}, ok = Array.isArray(a);
+	for (let i = 0; i < PLAY_KEYS.length; i++) p[PLAY_KEYS[i]] = (ok && +a[i]) || 0;
 	p.inning ||= 1;
 	return p;
 };
-const pack = (p) => PLAY_KEYS.map((k) => +p[k]);
+const pack = (p) => {
+	const a = new Array(PLAY_KEYS.length);
+	for (let i = 0; i < PLAY_KEYS.length; i++) a[i] = +p[PLAY_KEYS[i]];
+	return a;
+};
 const KEY = "game";
 
 export let play = unpack();
 let undoStack = [];
 // What Dugout Relief says about the pitcher. limit 0: not heard yet.
 export const pitcher = { name: "", limit: 0, bands: [], sport: SPORT.BASEBALL, number: 0 };
+let bandsRaw = "";
 export let changedAt = 0; // ms; 0 never
 
 function write() {
-	const { name, limit, bands, sport, number } = pitcher;
+	const { name, limit, sport, number } = pitcher;
 	localStorage.setItem(
 		KEY,
 		JSON.stringify({
 			v: VERSION,
 			p: pack(play),
 			u: undoStack.map(pack),
-			r: [name, limit, bands.map((b) => `${b.pitch}:${b.days}`).join(","), sport, number],
+			r: [name, limit, bandsRaw, sport, number],
 			t: changedAt,
 		}),
 	);
@@ -88,7 +93,7 @@ export function load() {
 	changedAt = saved.t || 0; // before setPitcher, which saves
 	const [name, limit, bands, sport, number] = Array.isArray(saved.r) ? saved.r : [];
 	pitcher.number = number | 0;
-	setPitcher(typeof name === "string" ? name : "", limit | 0, typeof bands === "string" ? bands : "", sport | 0);
+	applyPitcher(typeof name === "string" ? name : "", limit | 0, typeof bands === "string" ? bands : "", sport | 0);
 }
 
 function pushUndo() {
@@ -249,20 +254,32 @@ export function adoptPitcher(number, count) {
 	return true;
 }
 
-/** bands: "21:1,36:2,51:3,66:4": the pitch where rest goes up, and to how many days. */
-export function setPitcher(name, limit, bands, sport) {
-	if (typeof name === "string") pitcher.name = [...name].slice(0, NAME_LEN).join("");
+function applyPitcher(name, limit, bands, sport) {
+	const nextName = typeof name === "string" ? (name.length > NAME_LEN ? name.slice(0, NAME_LEN) : name) : pitcher.name;
+	let changed = nextName !== pitcher.name || limit !== pitcher.limit || sport !== pitcher.sport;
+	pitcher.name = nextName;
 	pitcher.limit = limit;
 	pitcher.sport = sport;
-	if (typeof bands === "string") {
-		pitcher.bands = bands
-			.split(",")
-			.map((b) => b.split(":").map((n) => Number.parseInt(n, 10) || 0))
-			.filter(([pitch]) => pitch > 0)
-			.map(([pitch, days]) => ({ pitch, days }))
-			.sort((a, b) => a.pitch - b.pitch);
+	if (typeof bands === "string" && bands !== bandsRaw) {
+		bandsRaw = bands;
+		changed = true;
+		const parsed = [];
+		if (bands) {
+			for (const part of bands.split(",")) {
+				const sep = part.indexOf(":");
+				const pitch = Number.parseInt(sep < 0 ? part : part.slice(0, sep), 10) || 0;
+				if (pitch > 0) parsed.push({ pitch, days: sep < 0 ? 0 : Number.parseInt(part.slice(sep + 1), 10) || 0 });
+			}
+			parsed.sort((a, b) => a.pitch - b.pitch);
+		}
+		pitcher.bands = parsed;
 	}
-	write();
+	return changed;
+}
+
+/** bands: "21:1,36:2,51:3,66:4": the pitch where rest goes up, and to how many days. */
+export function setPitcher(name, limit, bands, sport) {
+	if (applyPitcher(name, limit, bands, sport)) write();
 }
 
 /** Rest days a count would mean (pitch-count leagues). */

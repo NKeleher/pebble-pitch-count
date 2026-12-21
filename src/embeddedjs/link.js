@@ -20,7 +20,7 @@ import Message from "pebble/message";
 
 // The emulator's scripts swap in localhost:8000 over http.
 const RELAY = { host: "dugoutrelief.com", secure: true };
-const PATH = "api/v1/watch/";
+const BASE = `${RELAY.secure ? "https" : "http"}://${RELAY.host}${RELAY.port ? `:${RELAY.port}` : ""}/api/v1/watch/`;
 
 export const STATE = { WAITING: 0, OK: 1, OFFLINE: 2 };
 // What Dugout Relief changed, for the screen to say once.
@@ -52,6 +52,7 @@ let id = ""; // the relay's link, and the watch's token for it
 let token = "";
 export let code = ""; // shown until the page claims the link
 export let live = true; // false: the page has no game under way
+export let tap = localStorage.getItem("tap") !== "0";
 
 function load() {
 	try {
@@ -169,7 +170,7 @@ function request(lane, method, path, body) {
 			JSON.stringify({
 				n,
 				m: method,
-				u: `${RELAY.secure ? "https" : "http"}://${RELAY.host}${RELAY.port ? `:${RELAY.port}` : ""}/${PATH}${path}`,
+				u: BASE + path,
 				t: token,
 				b: body ? JSON.stringify(body) : "",
 			}),
@@ -256,7 +257,10 @@ function received(b, relaySeq) {
 		confirmed(total);
 	}
 	if (total === null || theirs < mine || settled) applied = Math.max(applied, relaySeq);
-	if (typeof b.tapCount === "boolean") localStorage.setItem("tap", b.tapCount ? "1" : "0");
+	if (typeof b.tapCount === "boolean" && b.tapCount !== tap) {
+		tap = b.tapCount;
+		localStorage.setItem("tap", tap ? "1" : "0");
+	}
 	if (typeof b.ticks === "boolean") haptics.setTicks(b.ticks);
 	return news;
 }
@@ -335,11 +339,10 @@ export function start(changed) {
 	sendLatest();
 }
 
-/** The game changed on the watch: send it. */
+/** The game changed on the watch: send it. Caller redraws. */
 export function changed() {
 	seq++;
 	save();
-	onChange();
 	sendLatest();
 }
 

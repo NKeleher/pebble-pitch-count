@@ -69,6 +69,9 @@ export function layout(w) {
 	return l;
 }
 
+// Cached rest-band notch endpoints so gauge() never runs trig per frame.
+let notchBands = null, notchLimit = 0, notches = [];
+
 // The limit as an arc the count fills: a pie in the track colour, the filled
 // part over it, and a paper pie on top that leaves a ring. A notch at each
 // rest band.
@@ -79,12 +82,19 @@ export function gauge(l, tone, sweep) {
 	if (deg > 0) render.drawCircle(toneColor(tone), cx, cy, outer, ARC_START, ARC_START + deg);
 	circle(C.paper, cx, cy, outer - THICK);
 	if (!pr.limit || pr.sport) return;
-	for (const b of pr.bands) {
-		if (b.pitch >= pr.limit) continue;
-		const a = ((ARC_START + (ARC_SWEEP * b.pitch) / pr.limit) * Math.PI) / 180;
-		const sin = Math.sin(a), cos = Math.cos(a), o = outer + 2, i = outer - THICK - 1;
-		render.drawLine(Math.round(cx + o * sin), Math.round(cy - o * cos), Math.round(cx + i * sin), Math.round(cy - i * cos), C.ink, 3);
+	if (pr.bands !== notchBands || pr.limit !== notchLimit) {
+		notchBands = pr.bands;
+		notchLimit = pr.limit;
+		notches = [];
+		const o = outer + 2, i = outer - THICK - 1;
+		for (const b of pr.bands) {
+			if (b.pitch >= pr.limit) continue;
+			const a = ((ARC_START + (ARC_SWEEP * b.pitch) / pr.limit) * Math.PI) / 180;
+			const sin = Math.sin(a), cos = Math.cos(a);
+			notches.push(Math.round(cx + o * sin), Math.round(cy - o * cos), Math.round(cx + i * sin), Math.round(cy - i * cos));
+		}
 	}
+	for (let i = 0; i < notches.length; i += 4) render.drawLine(notches[i], notches[i + 1], notches[i + 2], notches[i + 3], C.ink, 3);
 }
 
 // Where button letter z (0 B, 1 S, 2 F) sits: on the ring beside its button.
@@ -97,9 +107,20 @@ export const letterAt = (l, z) => ({
 export function buttons(l, lit, fill) {
 	for (let z = 0; z < 3; z++) {
 		const c = letterAt(l, z);
-		if (z === lit) circle(C.fill, c.x, c.y, Math.round(16 * fill));
-		text("BSF"[z], F.letter, z === lit ? C.paper : C.muted, c.x - 12, c.y - (F.letter.height >> 1) - 5, 24, "center");
+		const r = z === lit ? Math.round(16 * fill) : 0;
+		if (r > 0) circle(C.fill, c.x, c.y, r);
+		text("BSF"[z], F.letter, r >= 10 ? C.paper : C.muted, c.x - 12, c.y - (F.letter.height >> 1) - 5, 24, "center");
 	}
+}
+
+export function drawButtons(l, lit, fill) {
+	if (lit < 0) return false; // full redraw restores the inner arc edge behind the disc
+	const c = letterAt(l, lit), r = Math.round(16 * fill);
+	render.begin(c.x - 17, c.y - 17, 34, 34);
+	if (r > 0) circle(C.fill, c.x, c.y, r);
+	text("BSF"[lit], F.letter, r >= 10 ? C.paper : C.muted, c.x - 12, c.y - (F.letter.height >> 1) - 5, 24, "center");
+	render.end();
+	return true;
 }
 
 // How far a menu row stays in from the glass's edge.

@@ -11,7 +11,7 @@
 	},
 	"resources": {
 		"*-alpha": [
-			{ "source": "./assets/BigShoulders", "size": 100, "blocks": ["Basic Latin"] }
+			{ "source": "./assets/BigShoulders", "size": 100, "monochrome": true, "characters": "0123456789" }
 		]
 	},
 	"ffi": {

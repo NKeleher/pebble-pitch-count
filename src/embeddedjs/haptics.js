@@ -10,6 +10,7 @@ export const BAND = [300, 150, 300];
 const LIMIT = [500, 200, 500, 200, 500];
 
 let repeat = null;
+let ticksOn = localStorage.getItem("ticks") !== "0";
 
 export function buzz(pattern) {
 	// A new pattern is ignored while one runs: stop the old one first.
@@ -17,10 +18,15 @@ export function buzz(pattern) {
 	Vibes.pattern(pattern);
 }
 
-export const setTicks = (on) => localStorage.setItem("ticks", on ? "1" : "0");
+export function setTicks(on) {
+	const next = !!on;
+	if (next === ticksOn) return;
+	ticksOn = next;
+	localStorage.setItem("ticks", next ? "1" : "0");
+}
 
 export function tick(type) {
-	if (localStorage.getItem("ticks") !== "0") buzz(TICK[type]);
+	if (ticksOn) buzz(TICK[type]);
 }
 
 export function limit() {

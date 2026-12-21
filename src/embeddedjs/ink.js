@@ -44,13 +44,15 @@ export const width = (s, f) => (s ? render.getTextWidth(s, f) : 0);
 // top, the line is cut with "…" when it's too wide.
 export function text(s, f, color, x, top, w, align) {
 	if (!s) return;
-	let line = s;
-	if (width(line, f) > w) {
-		const chars = [...s];
-		while (chars.length && width(`${chars.join("")}…`, f) > w) chars.pop();
-		line = `${chars.join("").trimEnd()}…`;
+	let line = s, lw = width(line, f);
+	if (lw > w) {
+		let n = s.length;
+		while (n > 0) {
+			line = `${s.slice(0, --n).trimEnd()}…`;
+			lw = width(line, f);
+			if (lw <= w) break;
+		}
 	}
-	const lw = width(line, f);
 	const lx = align === "center" ? x + ((w - lw) >> 1) : align === "right" ? x + w - lw : x;
 	// Poco's y is where the capitals start; the box top is that less the cap offset.
 	render.drawText(line, f, color, lx, top + (f.height - f.ascent - 2));

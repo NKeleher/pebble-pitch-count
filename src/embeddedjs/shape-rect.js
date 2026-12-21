@@ -77,5 +77,20 @@ export function buttons(l, lit, fill, sNow) {
 	}
 }
 
+export function drawButtons(l, lit, fill, sNow) {
+	render.begin(l.contentW, 0, BAR_W, render.height);
+	buttons(l, lit, fill, sNow);
+	render.end();
+	return true;
+}
+
+export function drawGauge(l, tone, sweep) {
+	const r = l.bar;
+	render.begin(r.x, r.y - 3, r.w, r.h + 6);
+	gauge(l, tone, sweep);
+	render.end();
+	return true;
+}
+
 export const menuInset = () => 8;
 export const onGlass = () => true;
