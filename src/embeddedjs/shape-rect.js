@@ -58,10 +58,11 @@ export function gauge(l, tone, sweep) {
 // Where button letter z (0 B, 1 S, 2 F) sits: the action bar's thirds.
 export const letterAt = (l, z) => ({ x: l.contentW + (BAR_W >> 1), y: (l.h >> 1) + Math.floor(((z - 1) * l.h * 24) / 100) });
 
-// Each key: its letter, and under it what holding it does. Key `lit` fills
-// Relief Green from the bottom, `fill` of the way (1: lit).
+// Each key: its letter, and under it what holding it does, or for S, `sNow`:
+// what a press does during a prompt, in white. Key `lit` fills Relief Green
+// from the bottom, `fill` of the way (1: lit).
 const HOLD = ["Undo", "Play", "Menu"];
-export function buttons(l, lit, fill) {
+export function buttons(l, lit, fill, sNow) {
 	render.fillRectangle(C.ink, l.contentW, 0, BAR_W, render.height);
 	const keyH = Math.floor((l.h * 24) / 100) - 4;
 	for (let z = 0; z < 3; z++) {
@@ -71,7 +72,8 @@ export function buttons(l, lit, fill) {
 			render.fillRectangle(C.fill, l.contentW + 2, c.y + (keyH >> 1) - h, BAR_W - 4, h);
 		}
 		text("BSF"[z], F.letter, C.paper, c.x - 12, c.y - (F.letter.height >> 1) - 10, 24, "center");
-		text(HOLD[z], F.status, z === lit ? C.paper : C.track, l.contentW, c.y + 8, BAR_W, "center");
+		const now = z === 1 && sNow;
+		text(now || HOLD[z], F.status, z === lit || now ? C.paper : C.track, l.contentW, c.y + 8, BAR_W, "center");
 	}
 }
 

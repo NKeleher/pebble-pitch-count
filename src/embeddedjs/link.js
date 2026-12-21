@@ -279,6 +279,7 @@ async function poll() {
 				trace(`code ${code}\n`);
 				after = lastPost = applied = 0;
 				save();
+				state = STATE.OK; // the relay answered: not "No signal" beside the code
 				onChange();
 			}
 			const data = await request("poll", "GET", `links/${id}/messages?after=${after}&wait=${POLL_WAIT_S}`);

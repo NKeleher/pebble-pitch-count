@@ -27,7 +27,11 @@ const TAP_SLOP = 16;
 const SWIPE_X = 60; // across at least this far, and drifting less than SWIPE_Y
 const SWIPE_Y = 40;
 const PROMPT = { NONE: 0, OUT: 1, INNING: 2, NEW_GAME: 3 };
-const PROMPT_WORDS = [, ["Out on the play?", "Select: out"], ["Three outs", "Select: we bat"], ["New game?", "Select: new game"]];
+// Each prompt says what S does, as the bar labels it, and what else happens.
+// Back answers "not yet".
+const PROMPT_WORDS = [, ["Out? Press S", "Safe? Next pitch"], ["Three outs", "Press S to bat"], ["New game?", "Press S to start"]];
+// What a press of S does now, under its letter; "Play" (holding it) otherwise.
+const S_NOW = [, "Out", "Bat", "Start"];
 const ZONE_LABEL = ["Ball", "Strike", "Foul"];
 const KEY = { up: 0, select: 1, down: 2 };
 
@@ -53,8 +57,9 @@ const heard = () => game.pitcher.limit > 0; // Dugout Relief has told us about t
 function sentence(tight) {
 	const finish = tight ? "Finish batter" : "Finish the batter";
 	const p = game.play, pr = game.pitcher;
-	if (link.code) return [`Code ${link.code.slice(0, 4)} ${link.code.slice(4)}`, "Dugout Relief Settings", TONE.NORMAL];
-	if (p.batting) return ["We're batting", "Select: we field", TONE.NORMAL];
+	if (p.batting) return ["We're batting", "Press S to field", TONE.NORMAL];
+	if (link.code) return [`Code ${link.code.slice(0, 4)} ${link.code.slice(4)}`, tight ? "Dugout Settings" : "Dugout Relief Settings", TONE.NORMAL];
+	if (!link.linked()) return ["Getting a code", "", TONE.NORMAL];
 	if (!heard()) return ["Open Dugout Relief", "for limits", TONE.NORMAL];
 	if (!link.live) return ["Start the game", "in Dugout Relief", TONE.NORMAL];
 	if (pr.sport === SPORT.SOFTBALL) {
@@ -133,8 +138,9 @@ function drawMound() {
 	const m = anim ?? {};
 	shape.gauge(L, tone, m.sweep ? eased(MS.sweep) : 1);
 	const held = m.start && Date.now() - m.start;
-	if (m.hold !== undefined) shape.buttons(L, m.hold, Math.min(1, held / MS.hold));
-	else shape.buttons(L, held < MS.key ? m.key : -1, 1);
+	const sNow = S_NOW[prompt] ?? (game.play.batting ? "Field" : null);
+	if (m.hold !== undefined) shape.buttons(L, m.hold, Math.min(1, held / MS.hold), sNow);
+	else shape.buttons(L, held < MS.key ? m.key : -1, 1, sNow);
 
 	// Name, and the link in words.
 	const name = pr.name || (pr.number ? "New pitcher" : "Pitcher");
@@ -245,9 +251,13 @@ function drawMenu() {
 	menu.items.forEach(([label], i) => {
 		const y = ((H - rowH) >> 1) + (i - menu.at) * rowH;
 		if (y + rowH < 0 || y > H) return;
-		const inset = shape.menuInset(y, rowH);
-		if (i === menu.at) render.drawRoundRect(inset - 4, y, W - inset * 2 + 8, rowH, C.paper, 8);
-		text(label, F.menu, i === menu.at ? C.fill : C.paper, inset, y + 2, W - inset * 2, L.round ? "center" : "left");
+		const inset = shape.menuInset(y, rowH), w = W - inset * 2;
+		// A label too wide for its row drops a size; on the round edge, where
+		// even that won't fit, the row is left out rather than cut to "Tak…".
+		const f = width(label, F.menu) <= w ? F.menu : F.row;
+		if (i !== menu.at && width(label, f) > w) return;
+		if (i === menu.at) render.drawRoundRect(inset - 4, y, w + 8, rowH, C.paper, 8);
+		text(label, f, i === menu.at ? C.fill : C.paper, inset, y + (f === F.menu ? 2 : 7), w, L.round ? "center" : "left");
 	});
 	render.end();
 }
@@ -392,7 +402,9 @@ function openMenu() {
 			];
 	items.push(["Take off 1 pitch", () => takeBack(game.minusOne, "Count is 0")]);
 	// Linked, pitching changes are made in Dugout Relief: it knows who's next.
+	// The line stays, so the coach knows where it went.
 	if (!link.linked()) items.push(["New pitcher", () => fresh(game.newPitcher)]);
+	else items.push(["Change pitcher on phone", () => say("Change on phone")]);
 	items.push(["New game", () => showPrompt(PROMPT.NEW_GAME)]);
 	if (link.linked()) items.push(["Unlink phone", link.forget]);
 	menu = { items, at: 0 };
