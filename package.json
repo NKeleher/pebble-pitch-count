@@ -22,7 +22,14 @@
       "onlyShownOnCommunication": false
     },
     "resources": {
-      "media": []
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "MENU_ICON",
+          "file": "images/menu-icon.png",
+          "menuIcon": true
+        }
+      ]
     },
     "messageKeys": [
       "req",
