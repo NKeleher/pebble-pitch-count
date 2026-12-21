@@ -1,0 +1,105 @@
+# AGENTS.md
+
+Instructions for AI coding agents working in `pebble-pitch-count` (Dugout Relief
+for Pebble).
+
+## Canonical docs — read before changing behavior, UI, or copy
+
+- [`PRODUCT.md`](PRODUCT.md) — Product purpose, target watches, controls,
+  privacy boundary, and non-goals.
+- [`BRAND.md`](BRAND.md) — Shared Dugout Relief brand identity, voice, word
+  choices, and public-copy guardrails.
+- [`DESIGN.md`](DESIGN.md) — Pebble 64-color tokens, typography, `emery` and
+  `gabbro` layouts, components, motion, and haptic patterns.
+
+Do not duplicate or contradict rules in those files; keep them aligned when
+making intentional product or visual changes.
+
+## Architecture and module map
+
+Pebble SDK 3 + Moddable XS / Alloy watchapp (`package.json`:
+`projectType: "moddable"`, `enableMultiJS: true`), targeting `emery` (Pebble
+Time 2, 200×228 rectangular) and `gabbro` (Pebble Time Round 2, 260×260
+circular).
+
+| Path | Responsibility |
+| --- | --- |
+| `src/embeddedjs/main.js` | Watch entry point; initializes `game`, `mound`, `link`, and hardware button handlers. |
+| `src/embeddedjs/mound.js` | Single live screen (`The Mound`), next-event sentence, prompts, notices, menu, touch, backlight, App Glance updates. |
+| `src/embeddedjs/game.js` | Pure game/rules engine (balls, strikes, fouls, outs, innings, Little League finish-the-batter rest threshold, softball innings) and flash persistence. Must stay free of Pebble-only imports so Node tests run directly. |
+| `src/embeddedjs/link.js` | Watch-to-relay protocol (`dugoutrelief.com/api/v1/watch/`), offline queue, state reconciliation, and AppMessage bridge. |
+| `src/embeddedjs/haptics.js` | Vibration patterns (`pebble/vibes`) and 20 s daily-limit repeat timer. |
+| `src/embeddedjs/ink.js` | Poco `render`, 64-color tokens `C`, fonts `F`, `width()`, and `text()` truncation helper. |
+| `src/embeddedjs/shape-rect.js` | `emery` rectangular layout, horizontal notched gauge, and 34px right Action Bar. |
+| `src/embeddedjs/shape-round.js` | `gabbro` circular layout, 300° outer arc gauge with cached radial notches, chord-fitted stack, and perimeter `B`/`S`/`F` glyphs. |
+| `src/embeddedjs/manifest.json` | Maps platform module `"shape"` (`shape-rect` vs. `shape-round`), compiles `BigShoulders-100` bitmap digits, declares C FFI functions. |
+| `src/c/mdbl.c` | C `main()` launching the Moddable machine with `fxBuildFFI`. |
+| `src/c/natives.c` | Minimal C FFI exposed as `Natives.*` (`light_color`, `quiet_time`, `touch_enabled`, `glance_put`, `glance_show`). |
+| `src/pkjs/index.js` | Phone-side PebbleKit JS bridge performing `XMLHttpRequest` calls for watch `req`/`res` messages. |
+| `tests/watch.test.js` | Node test suite covering `game.js`, `link.js`, and `src/pkjs/index.js`. |
+
+Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
+`.lock-waf*`).
+
+## Hardware and protocol invariants
+
+- **Watch RAM budget:** Every KB of embedded JS costs ~2 KB of watch RAM once
+  loaded. Keep modules lean, avoid extra abstractions or dependencies, cache
+  per-pitcher geometry (such as trig notch endpoints in `shape-round.js`), and
+  keep `BigShoulders-100` restricted to digits `0`–`9`.
+- **Flash `localStorage` (8 KB file):** `game.js` packs game state and up to 12
+  undo snapshots as compact numeric arrays under key `"game"`. Bump `VERSION`
+  if `PLAY_KEYS` or saved schema changes. Preserve the quota-error fallback
+  (drops `undoStack` before retrying so the live count is never lost), skip
+  flash writes when pitcher metadata is unchanged, and never write during
+  `load()`.
+- **C FFI boundary (`src/c/natives.c`):** Only integer arguments (`uint32_t`,
+  `int32_t`) may cross JS↔C on SDK 4.44; string and buffer arguments crash the
+  generated FFI glue. Pass text byte-by-byte as `glance_put`/`glance_show` does.
+- **AppMessage and phone relay (`link.js`, `src/pkjs/index.js`):**
+  - Do not switch back to `pebbleproxy` HTTP client; its requests stall on
+    Pebble Time 2 after the first message.
+  - Keep AppMessage buffers bounded (`input: 2048`, `output: 1024`) and trim
+    multi-message poll responses under `ROOM` (`1100` bytes) in `src/pkjs/index.js`
+    so replies never overflow the watch's 2 KB inbox.
+  - Preserve the `READY` (`15025`) startup handshake so the phone answers before
+    the watch writes.
+  - Preserve sequence reconciliation (`seq`, `acked`, `lastPost`, `applied`,
+    `heard`, `pitcherNo`, `pageInning`, `pageSoftball`): offline watch pitches
+    must never be overwritten by stale page snapshots, unchanged inning echoes
+    must not snap local inning advances back, and higher `pitcherNo` always wins.
+  - Never commit a `localhost` relay override in `src/embeddedjs/link.js`;
+    `RELAY` must stay `{ host: "dugoutrelief.com", secure: true }`.
+- **Privacy:** Never transmit or store child names over the watch link—only
+  uniform numbers (`#12`), counts, `batterFirst`, inning, sport, limits, and
+  rest bands.
+
+## UI, accessibility, and copy rules
+
+- **Both watch shapes:** Every layout, font, prompt, or copy change must fit
+  both `emery` (200×228) and `gabbro` (260×260). On `gabbro`, respect chord
+  widths and stop horizontal text short of the right-edge `B`/`S`/`F` glyphs.
+- **64-color fidelity:** Use only exact Pebble 64-color values (`0`, `85`, `170`,
+  `255` per channel) from `src/embeddedjs/ink.js`. Keep `#FFFFFF` paper and
+  `#000000` ink on The Mound; reserve Error Red (`#AA0000`) and red backlight
+  strictly for reaching the daily limit.
+- **Partial redraws:** Use bounded `render.begin(x, y, w, h)` updates for
+  high-frequency animations (500 ms button hold fill, 2500 ms `Out?` drain bar).
+- **Buttons first:** Physical buttons must reach every action. Keep touch
+  optional and gated by `Natives.touch_enabled()`, `link.tap`, `!menu`, and
+  `!game.play.batting`.
+- **Copy discipline (see `BRAND.md` §6):** American spelling, serial comma,
+  sentence case, both baseball (pitches) and softball (innings), no emoji, no
+  exclamation marks, no hype buzzwords. Never call the watch relay "sync"—use
+  `link`, `Not linked`, `Unlink phone`, `Up to date`, `Sending`, and
+  `No signal`.
+
+## Verification before finishing
+
+1. Run unit tests: `npm test` (`node --test tests/watch.test.js`).
+2. Run dead-code check: `npm run knip` (update `knip.json` if adding or moving
+   entry/project modules).
+3. Build both watch targets when changing watch code or assets: `pebble build`.
+4. Visually verify UI changes in both emulators:
+   `pebble install --emulator emery` and `pebble install --emulator gabbro`.
+5. Keep unrelated working-tree files untouched unless asked.

@@ -135,15 +135,15 @@ subscription, and no player names crossing the link.
   mark (Infield Dirt diamond on Baseball Blue tile with Neutral Light home
   plate), **Big Shoulders Display** scoreboard numerals, and sunlight-first
   palette mapped faithfully onto Pebble's 64-color e-paper hardware.
-- **Binding references:** [`brand.md`](file:///home/Niall/code/pebble-pitch-count/brand.md)
-  and [`design.md`](file:///home/Niall/code/pebble-pitch-count/design.md).
+- **Binding references:** [`BRAND.md`](file:///home/Niall/code/pebble-pitch-count/BRAND.md)
+  and [`DESIGN.md`](file:///home/Niall/code/pebble-pitch-count/DESIGN.md).
 
 ## Evidence on Hand
 
 - Watch brand guide (aligned to parent Dugout Relief brand):
-  [`brand.md`](file:///home/Niall/code/pebble-pitch-count/brand.md)
+  [`BRAND.md`](file:///home/Niall/code/pebble-pitch-count/BRAND.md)
 - Watch design system and Pebble tokens:
-  [`design.md`](file:///home/Niall/code/pebble-pitch-count/design.md)
+  [`DESIGN.md`](file:///home/Niall/code/pebble-pitch-count/DESIGN.md)
 - Pebble package, build, and Alloy module manifests:
   [`package.json`](file:///home/Niall/code/pebble-pitch-count/package.json),
   [`src/embeddedjs/manifest.json`](file:///home/Niall/code/pebble-pitch-count/src/embeddedjs/manifest.json),

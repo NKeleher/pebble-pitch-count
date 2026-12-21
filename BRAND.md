@@ -16,7 +16,7 @@ companion to the Dugout Relief web app (`dugoutrelief.com`).
 coaches in rec and Little League programs coaching after work. Core divisions
 are Coach Pitch through Majors, with older divisions (Intermediate, Junior, and
 Senior, up to league age 16) supported. Softball is a full sport, not an
-add-on: copy names both wherever pitching comes up (section 6, Both sports).
+add-on: copy names both wherever pitching comes up.
 **Target watches:** Pebble Time 2 (`emery`) and Pebble Time Round 2 (`gabbro`),
 running Pebble SDK 3 / Alloy.
 **League scope:** Little League regular-season pitching limits and rest days
