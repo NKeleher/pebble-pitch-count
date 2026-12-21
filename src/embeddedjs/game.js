@@ -234,24 +234,48 @@ export function undo() {
 	return true;
 }
 
-// Dugout Relief's view. Adopting its count drops the undo history, since the
-// watch's earlier states no longer describe the pitcher's game. Both return
-// true when something changed.
+// Dugout Relief's view. Adopting its count or inning drops the undo history,
+// since the watch's earlier states no longer describe the pitcher's game.
 export function adoptCount(count) {
+	if (pitcher.sport === SPORT.SOFTBALL) {
+		const inns = Math.max(0, Math.min(Math.ceil(count - 1e-6), COUNT_MAX));
+		if (inns === play.inningsPitched) return false;
+		play.inningsPitched = inns;
+		undoStack = [];
+		write(1);
+		return true;
+	}
 	count = Math.max(0, Math.min(count | 0, COUNT_MAX));
 	if (count === play.count) return false;
 	play.count = count;
+	if (count > 0) play.fieldedYet = 1;
 	if (play.batterFirst > play.count) play.batterFirst = play.count;
 	undoStack = [];
 	write(1);
 	return true;
 }
 
+/** Dugout Relief changed the inning on the phone (forward or back). */
+export function adoptInning(inning) {
+	inning = Math.max(1, Math.min(inning | 0, 99));
+	if (inning === play.inning) return false;
+	play.inning = inning;
+	if (inning > 1) play.fieldedYet = 1;
+	play.outs = 0;
+	play.batting = 0;
+	play.pitchedThisInning = 0;
+	endBatter();
+	undoStack = [];
+	write(1);
+	return true;
+}
+
 /** Dugout Relief changed pitchers itself (on the phone). */
-export function adoptPitcher(number, count) {
+export function adoptPitcher(number, count, softball) {
 	if (number <= pitcher.number) return false;
 	resetPitcherPlay();
-	play.count = Math.max(0, Math.min(count | 0, COUNT_MAX));
+	if (softball) play.inningsPitched = Math.max(0, Math.min(Math.ceil(count - 1e-6), COUNT_MAX));
+	else play.count = Math.max(0, Math.min(count | 0, COUNT_MAX));
 	pitcher.number = number;
 	pitcher.name = "";
 	write(1);
