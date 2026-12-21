@@ -35,7 +35,6 @@
       "res"
     ],
     "usesPermissions": [
-      "LocalNetwork",
       {
         "name": "Internet",
         "parameters": {

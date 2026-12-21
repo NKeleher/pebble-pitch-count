@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Run unit tests and Knip
+        run: |
+          npm test
+          npm run knip
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Install Pebble tool and SDK
+        run: |
+          uv tool install pebble-tool --python 3.13
+          export PATH="$HOME/.local/bin:$PATH"
+          pebble sdk install latest
+
+      - name: Build and verify PBW
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          pebble build
+          pebble doctor
+          uv run python -c '
+          import json, os, zipfile
+          pbw = "build/pebble-pitch-count.pbw"
+          size = os.path.getsize(pbw)
+          assert size < 4_400_000, f"PBW too large: {size} bytes"
+          with zipfile.ZipFile(pbw) as z:
+              info = json.loads(z.read("appinfo.json"))
+          assert info["uuid"] == "a4f1a98d-9fc9-4fd5-8bdb-73e7d3d45fc1"
+          assert info["watchapp"]["watchface"] is False
+          assert info["targetPlatforms"] == ["emery", "gabbro"]
+          perms = info.get("usesPermissions", [])
+          assert "LocalNetwork" not in perms, f"Unexpected LocalNetwork permission: {perms}"
+          ver = info["versionLabel"]
+          plats = info["targetPlatforms"]
+          print(f"Verified {pbw}: {size} bytes, version {ver}, platforms {plats}")
+          '
+
+      - name: Upload PBW artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pebble-pitch-count-pbw
+          path: build/pebble-pitch-count.pbw
+          if-no-files-found: error
