@@ -5,6 +5,8 @@ Copy-paste reference for the Pebble Appstore ([CloudPebble](https://cloudpebble.
 ## Basic Info
 
 - **App Name:** `Dugout Relief`
+- **Pebble Appstore URL:** `https://apps.repebble.com/ecef4eab430b42a09f56faa1`
+- **Appstore ID:** `ecef4eab430b42a09f56faa1`
 - **Category:** `Tools & Utilities` (CLI key: `tools`)
 - **Website URL:** `https://dugoutrelief.com`
 - **Source Code URL:** `https://github.com/NKeleher/pebble-pitch-count`
