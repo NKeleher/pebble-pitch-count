@@ -30,14 +30,16 @@ function next() {
 }
 
 // The watch's inbox is 2 KB. A poll that fell behind can hold up to 20 of
-// the page's messages; each is the whole state, so the newest is enough.
+// the page's messages; each is the whole state, so the newest is enough. A
+// game that ended before it still ended, unless the next one is under way.
 const ROOM = 1100;
 function fit(text) {
-	if (text.length <= ROOM) return text;
 	try {
 		const d = JSON.parse(text);
 		if (d.messages && d.messages.length > 1) {
-			d.messages = d.messages.slice(-1);
+			const last = d.messages[d.messages.length - 1];
+			if (last.body.live === false && d.messages.some((m) => m.body.ended)) last.body.ended = true;
+			d.messages = [last];
 			text = JSON.stringify(d);
 		}
 	} catch (err) {}

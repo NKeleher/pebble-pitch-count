@@ -49,9 +49,8 @@ are enabled (and not batting or in the menu), tapping level with `B`, `S`, or
 `In play`.
 
 **Menu actions:** `We're batting` / `Take the field`, `Hit by pitch`,
-`Out, no pitch`, `Take off 1 pitch`, `New pitcher` (unlinked) or
-`Change pitcher on phone` (linked), `New game`, and `Unlink phone` (when
-linked).
+`Out, no pitch`, `Take off 1 pitch`, `New pitcher`, `New game` or
+`Reset game`, and `Unlink phone` (when linked).
 
 ## Linking with Dugout Relief
 
@@ -63,8 +62,10 @@ linked).
    uniform number, sport, daily limit, rest brackets, and inning, and sends
    every counted pitch straight back to the Dugout's Pitching view.
 
-When linked, pitching changes happen in Dugout Relief on your phone (where the
-Bullpen shows who can pitch next), and the watch updates automatically.
+When linked, `New pitcher` lists who can come in, best first, by uniform number
+and what each has left. Pick one and count on; Dugout Relief makes the same
+change when it's next open. Holding Up before the first pitch takes the pick
+back. Anyone else comes in on your phone, and the watch follows.
 
 ## Development
 
@@ -79,7 +80,8 @@ small C FFI layer, and PebbleKit JS.
 ### Build and run
 
 ```bash
-pebble build
+npm ci
+npm run build
 pebble install --emulator emery
 pebble install --emulator gabbro
 pebble logs

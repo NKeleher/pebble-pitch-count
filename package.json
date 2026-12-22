@@ -1,7 +1,7 @@
 {
   "name": "pitch-count",
   "author": "Niall Keleher",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "keywords": [
     "pebble-app"
@@ -47,10 +47,13 @@
     "projectType": "moddable"
   },
   "devDependencies": {
-    "knip": "^6.57.0"
+    "knip": "^6.57.0",
+    "terser": "^5.51.4"
   },
   "scripts": {
+    "build": "npm run minify && pebble build",
     "knip": "knip",
+    "minify": "node scripts/minify.mjs",
     "test": "node --test tests/watch.test.js"
   }
 }

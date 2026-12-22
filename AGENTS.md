@@ -47,6 +47,14 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
   loaded. Keep modules lean, avoid extra abstractions or dependencies, cache
   per-pitcher geometry (such as trig notch endpoints in `shape-round.js`), and
   keep `BigShoulders-100` restricted to digits `0`–`9`.
+  Read arrays by index, not `const [a, b] =` or `for...of`: those compile to
+  the whole iterator protocol.
+- **Minified build:** `npm run build` writes shortened copies of the modules to
+  `src/embeddedjs/min/` (`scripts/minify.mjs`), which the manifest builds from,
+  then runs `pebble build`. Names are loaded into RAM too, so this saves about
+  11 KB on Pebble Time 2. Commit them with the source: CloudPebble builds
+  from `main` and runs no scripts. CI fails if they're out of date. Don't
+  bundle the modules into one: it overflows the engine's stack.
 - **Flash `localStorage` (8 KB file):** `game.js` packs game state and up to 12
   undo snapshots as compact numeric arrays under key `"game"`. Bump `VERSION`
   if `PLAY_KEYS` or saved schema changes. Preserve the quota-error fallback
@@ -99,7 +107,7 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
 1. Run unit tests: `npm test` (`node --test tests/watch.test.js`).
 2. Run dead-code check: `npm run knip` (update `knip.json` if adding or moving
    entry/project modules).
-3. Build both watch targets when changing watch code or assets: `pebble build`.
+3. Build both watch targets when changing watch code or assets: `npm run build`.
 4. Visually verify UI changes in both emulators:
    `pebble install --emulator emery` and `pebble install --emulator gabbro`.
 5. Keep unrelated working-tree files untouched unless asked.

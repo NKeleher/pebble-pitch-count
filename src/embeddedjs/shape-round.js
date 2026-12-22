@@ -91,12 +91,12 @@ export function gauge(l, color, sweep) {
 		notchLimit = pr.limit;
 		notches = [];
 		const o = outer + 2, i = outer - THICK - 1;
-		for (const b of pr.bands) {
-			if (b.pitch >= pr.limit) continue;
+		pr.bands.forEach((b) => {
+			if (b.pitch >= pr.limit) return;
 			const a = ((ARC_START + (ARC_SWEEP * b.pitch) / pr.limit) * Math.PI) / 180;
 			const sin = Math.sin(a), cos = Math.cos(a);
 			notches.push(Math.round(cx + o * sin), Math.round(cy - o * cos), Math.round(cx + i * sin), Math.round(cy - i * cos));
-		}
+		});
 	}
 	for (let i = 0; i < notches.length; i += 4) render.drawLine(notches[i], notches[i + 1], notches[i + 2], notches[i + 3], C.ink, 3);
 }

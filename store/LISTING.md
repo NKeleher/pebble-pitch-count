@@ -22,7 +22,7 @@ Pitch counts on your wrist for volunteer youth baseball and softball coaches.
 
 Count balls, strikes, fouls, and balls in play by feel on physical buttons while keeping your eyes on the pitcher. Distinct vibrations confirm each pitch and warn before Little League rest-day brackets and daily limits.
 
-Pair once with Dugout Relief (dugoutrelief.com) using an 8-digit code—no account required. Counts and batter-start markers flow straight back to your dugout Pitching view, while pitcher changes, innings, daily limits, rest bands, and sport (baseball pitches or softball innings) update automatically on your watch. No child names cross the link—only uniform numbers, counts, and limits.
+Pair once with Dugout Relief (dugoutrelief.com) using an 8-digit code—no account required. Counts and batter-start markers flow straight back to your dugout Pitching view, and you can bring in the next pitcher from your wrist. Pitcher changes on your phone, innings, daily limits, rest bands, and sport (baseball pitches or softball innings) update automatically on your watch. No child names cross the link—only uniform numbers, counts, and limits.
 
 Works with no signal in the dugout: every pitch saves immediately to the watch, queues safely when signal drops, and sends once the link returns. Also works standalone without linking.
 
@@ -55,4 +55,5 @@ Initial release for Pebble Time 2 and Pebble Time Round 2. Tracks baseball pitch
 
 - **Primary route (CloudPebble):** CloudPebble auto-pulls from `main`. Run **Build**, open **Publish**, paste the fields above, upload icons and screenshots, and click **Publish to App Store**. Then open the Developer Dashboard link from the confirmation page -> **Edit** -> add `Website URL` (`https://dugoutrelief.com`) and the two `720×320` banners.
 - **Alternative route (CI):** Run the manual **Publish to Pebble Appstore** workflow (`.github/workflows/publish.yml`) from GitHub Actions with `release_notes` set. Uses `secrets.PEBBLE_FIREBASE_ID_TOKEN` (or GitHub OIDC when linked).
+- **One app only:** Publishing finds the app by UUID, and a UUID the account doesn't have makes a second app. In CloudPebble, check that Settings shows the UUID above and that Publish offers an update, not a new app. If not, stop and pull from GitHub. The CI workflow stops by itself unless the account's app is the Appstore ID above (`scripts/check_app_id.py`).
 - **Future releases:** Bump `version` in `package.json` before publishing (`1.0.1`, `1.1.0`, etc.); each version number can only be published once.

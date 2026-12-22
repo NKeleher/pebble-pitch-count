@@ -8,6 +8,7 @@
   ],
   "project": [
     "src/embeddedjs/**/*.js",
+    "!src/embeddedjs/min/**",
     "src/pkjs/**/*.js",
     "tests/**/*.test.js"
   ],
@@ -22,6 +23,9 @@
   "ignoreDependencies": [
     "pebble",
     "commodetto"
+  ],
+  "ignoreBinaries": [
+    "pebble"
   ],
   "include": [
     "nsExports"

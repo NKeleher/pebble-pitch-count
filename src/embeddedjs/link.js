@@ -13,7 +13,8 @@
 // Numbers make resends safe.
 //
 // The message says "pitcher number P's count is now N". Either side may move
-// to a new pitcher; the higher number wins.
+// to a new pitcher; the higher number wins. A pick made here goes in every
+// message until Dugout Relief has it; if both changed at once, its own stands.
 import * as game from "game";
 import * as haptics from "haptics";
 import Message from "pebble/message";
@@ -51,6 +52,14 @@ let pageInning = 0; // last inning seen from the page; unchanged echoes don't cl
 let pageSoftball = -1; // last softball innings total seen from the page
 let pageEnded = 0; // 1 once we've handled the page's ended flag for this game
 let onChange;
+// Who can come in, from Dugout Relief, best first: "7/85/0/21:1,36:2;4/75/12/"
+// is each one's number, limit, count so far and rest bands.
+export let arms = "";
+// Changes made here it hasn't confirmed: "3/7/42/2;4/-12/0/0" is the pitcher
+// number, who came in ("-": the one before taken back), and the pitches and
+// last inning of the one who came out.
+let changes = "";
+const CHANGES_MAX = 4; // the relay takes one more, for a pick taken back
 let id = ""; // the relay's link, and the watch's token for it
 let token = "";
 export let code = ""; // shown until the page claims the link
@@ -75,6 +84,8 @@ function load() {
 		pageInning = s.pageInning | 0;
 		pageSoftball = typeof s.pageSoftball === "number" ? s.pageSoftball : -1;
 		pageEnded = s.pageEnded ? 1 : 0;
+		arms = s.arms || "";
+		changes = s.changes || "";
 	} catch {
 		seq = acked = appCount = appTime = 0;
 	}
@@ -84,7 +95,7 @@ function save() {
 	try {
 		localStorage.setItem(
 			"link",
-			JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball, pageEnded }),
+			JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball, pageEnded, arms, changes }),
 		);
 	} catch {}
 }
@@ -206,9 +217,11 @@ function unlink() {
 	}
 	retryMs = RETRY_FIRST_MS;
 	id = token = code = "";
+	inFlight = 0;
 	acked = seq;
 	after = lastPost = applied = appCount = appTime = pageInning = pageEnded = 0;
 	pageSoftball = -1;
+	arms = changes = "";
 	save();
 	onChange();
 }
@@ -224,13 +237,15 @@ async function sendLatest() {
 	const p = game.play;
 	// heard: the page's last message read, so it can tell a count made before
 	// a change on the phone (which wins) from one made after.
-	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: applied };
+	const to = id;
+	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: applied, ...(changes && { changes }) };
 	const send = request("send", "POST", `links/${id}/messages`, { op: "count", ...sent });
 	inFlight = lastReq;
 	try {
 		const posted = await send;
+		if (id !== to) return; // unlinked since: this was the old link's
 		inFlight = 0;
-		if (typeof posted?.seq === "number") lastPost = Math.max(lastPost, posted.seq);
+		lastPost = Math.max(lastPost, posted.seq | 0);
 		if (sent.seq > acked && sent.seq <= seq) {
 			acked = sent.seq;
 			confirmed(sent.count);
@@ -240,6 +255,7 @@ async function sendLatest() {
 		onChange();
 		sendLatest(); // anything newer that came while this was on its way
 	} catch (e) {
+		if (id !== to) return;
 		inFlight = 0;
 		if (sent.seq <= acked) return sendLatest(); // discarded: only what came since
 		trace(`send ${sent.seq} failed: ${e}\n`);
@@ -263,7 +279,8 @@ function received(b, relaySeq) {
 	let settled = acked === seq && !inFlight && relaySeq > lastPost;
 	if (live) {
 		pageEnded = 0;
-		if (theirs > mine) {
+		// The same number for someone else: both changed at once, and its own stands.
+		if (theirs > mine || (theirs === mine && changes && (b.uniform ? `#${b.uniform}` : "") !== game.pitcher.name)) {
 			const count = total ?? 0;
 			game.adoptPitcher(theirs, count, softball);
 			pageSoftball = softball && total !== null ? total : -1;
@@ -273,10 +290,14 @@ function received(b, relaySeq) {
 			news = NEWS.PITCHER;
 			settled = true;
 		}
+		// What it has by now needn't be said again.
+		changes = changes.split(";").filter((c) => Number.parseInt(c, 10) > theirs).join(";");
+		if (theirs >= mine) arms = b.arms || "";
 	} else if (b.ended === true) {
 		if (!pageEnded && game.inProgress()) news = NEWS.ENDED;
 		pageEnded = 1;
 	}
+	if (!live) arms = "";
 	if (typeof b.limit === "number" && theirs >= mine) {
 		game.setPitcher(
 			b.uniform ? `#${b.uniform}` : "",
@@ -306,7 +327,8 @@ function received(b, relaySeq) {
 		if (game.adoptCount(total) && news < NEWS.COUNT) news = NEWS.COUNT;
 		confirmed(total);
 	}
-	if (softball || total === null || theirs < mine || settled) applied = Math.max(applied, relaySeq);
+	// A count for the pitcher before a pick isn't taken here, so isn't heard.
+	if (!(theirs < mine && changes) && (softball || total === null || theirs < mine || settled)) applied = Math.max(applied, relaySeq);
 	if (typeof b.tapCount === "boolean" && b.tapCount !== tap) {
 		tap = b.tapCount;
 		try {
@@ -339,6 +361,7 @@ async function poll() {
 				onChange();
 			}
 			const data = await request("poll", "GET", `links/${id}/messages?after=${after}&wait=${POLL_WAIT_S}`);
+			if (!id) continue; // unlinked while it waited
 			if (typeof data.latest !== "number") throw new Error("no reply"); // lost on the way
 			setState(STATE.OK); // a poll answered: the relay is there
 			const shown = code;
@@ -356,11 +379,10 @@ async function poll() {
 			const msgs = data.messages ?? [];
 			if (msgs.length) {
 				// Each says where the page stands now, so only the newest counts:
-				// an older one could bring back a game reset here.
+				// an older one could bring back a game reset here. The phone sends
+				// no other, and says on it if a game ended before it.
 				const { seq: n, body } = msgs[msgs.length - 1];
 				after = Math.max(after, n);
-				// ...but a game that ended before it still ended.
-				if (body.live === false && msgs.some((m) => m.body.ended)) body.ended = true;
 				const news = received(body, n);
 				save();
 				onChange(news);
@@ -400,6 +422,24 @@ export function changed() {
 	sendLatest();
 }
 
+/** Dugout Relief said who can come in, and can take another change. */
+export const canPick = () => !!arms && changes.split(";").length < CHANGES_MAX;
+
+/** A change just made in game.js: `to` came in ("-12": came back) for one with
+ *  `was` pitches. changed() sends it. */
+export function picked(to, was, inning) {
+	changes += `${changes && ";"}${game.pitcher.number}/${to}/${was}/${inning}`;
+	// Their count goes on here: not offered again until Dugout Relief has it.
+	arms = arms.split(";").filter((a) => !a.startsWith(`${to.replace("-", "")}/`)).join(";");
+	pageSoftball = game.play.inningsPitched; // said already: not news
+}
+
+/** A new game here: the last one's picks and list go with it.
+ *  changed() sends it. */
+export function newGame() {
+	arms = changes = "";
+}
+
 /** Changes the relay doesn't have yet. */
 export const waiting = () => seq - acked;
 
@@ -422,6 +462,7 @@ export function discard(rewind = true) {
 		replies.get(inFlight)?.({ s: 0 });
 	}
 	appCount = appTime = 0;
+	arms = changes = "";
 	if (rewind) {
 		after = lastPost = applied = pageInning = pageEnded = 0;
 		pageSoftball = -1;

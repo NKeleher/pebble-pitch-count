@@ -40,6 +40,7 @@ jobs:
           npm ci
           npm test
           npm run knip
+          npm run minify
 
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -54,6 +55,13 @@ jobs:
         run: |
           export PATH="$HOME/.local/bin:$PATH"
           pebble doctor
+
+      - name: Check it's our Appstore app
+        env:
+          PEBBLE_FIREBASE_ID_TOKEN: ${{ secrets.PEBBLE_FIREBASE_ID_TOKEN }}
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          "$(uv tool dir)/pebble-tool/bin/python" scripts/check_app_id.py
 
       - name: Publish to Pebble Appstore
         env:

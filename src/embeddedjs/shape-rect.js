@@ -52,9 +52,9 @@ export function gauge(l, color, sweep) {
 	const fill = Math.floor((r.w * Math.min(game.headline(), pr.limit) * sweep) / pr.limit);
 	if (fill > 0) render.fillRectangle(color, r.x, r.y, fill, r.h);
 	if (pr.sport) return; // softball: no bands
-	for (const b of pr.bands) {
+	pr.bands.forEach((b) => {
 		if (b.pitch < pr.limit) render.fillRectangle(C.ink, r.x + Math.floor((r.w * b.pitch) / pr.limit) - 1, r.y - 3, 2, r.h + 6);
-	}
+	});
 }
 
 // Where button letter z (0 B, 1 S, 2 F) sits: the action bar's thirds.

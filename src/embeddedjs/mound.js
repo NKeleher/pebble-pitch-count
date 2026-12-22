@@ -16,7 +16,7 @@ import { C, F, render, text, width } from "ink";
 import * as link from "link";
 import * as shape from "shape";
 
-const { PITCH, EV, SPORT } = game;
+const PITCH = game.PITCH, EV = game.EV, SPORT = game.SPORT;
 
 const TINT = { red: 0xff0000, orange: 0xff5500, white: 0xffffff };
 const STALE_GAME_S = 6 * 60 * 60; // a game left this long is probably over
@@ -42,10 +42,10 @@ const PROMPT_WORDS = [
 const S_NOW = [, "Out", "Bat", "Start", "Yes", "Close"];
 const ZONE_LABEL = ["Ball", "Strike", "Foul"];
 const KEY = { up: 0, select: 1, down: 2 };
-const ACT = { FIELD: 0, BAT: 1, HBP: 2, OUT: 3, MINUS: 4, PITCHER: 5, PHONE: 6, NEW: 7, UNLINK: 8, RESET: 9 };
+const ACT = { FIELD: 0, BAT: 1, HBP: 2, OUT: 3, MINUS: 4, PITCHER: 5, PHONE: 6, NEW: 7, UNLINK: 8, RESET: 9, PICK: 10 };
 
 const L = shape.layout(render.width, render.height);
-let menu = null; // { items: [[label, act]], at }
+let menu = null; // { title, items: [[label, act, arm]], at }
 let prompt = PROMPT.NONE;
 let notice = "";
 let flash = null; // [key, words]: what a touch counted, beside its letter
@@ -186,7 +186,8 @@ const eased = (ms) => 1 - (1 - Math.min(1, (Date.now() - anim.start) / ms)) ** 3
 // ── Drawing ──────────────────────────────────────────────────────────────────
 function drawMound() {
 	const pr = game.pitcher, p = game.play;
-	let [a, b, tone] = sentence(false);
+	let words = sentence(false), a = words[0], b = words[1];
+	const tone = words[2];
 	render.begin();
 	render.fillRectangle(C.paper, 0, 0, render.width, render.height);
 	shape.gauge(L, tone, anim?.sweep ? eased(MS.sweep) : 1);
@@ -244,7 +245,7 @@ function drawMound() {
 		const lh = s.h >> 1;
 		let sf = L.fSentence;
 		if (width(a, sf) > s.w || width(b, sf) > s.w) sf = F.sentenceSmall;
-		if (width(a, sf) > s.w || width(b, sf) > s.w) [a, b] = sentence(true); // still too wide: the shorter wording...
+		if (width(a, sf) > s.w || width(b, sf) > s.w) (words = sentence(true)), (a = words[0]), (b = words[1]); // still too wide: the shorter wording...
 		while (width(a, sf) > s.w && a.includes(" ")) {
 			// ...then carry words down a line.
 			const sp = a.lastIndexOf(" ");
@@ -285,7 +286,7 @@ function drawMound() {
 	// Prompts and notices slide up over the sentence.
 	const up = anim?.slide ? Math.round((1 - eased(MS.slide)) * 12) : 0;
 	if (prompt) {
-		const [pa, pb] = PROMPT_WORDS[prompt];
+		const pa = PROMPT_WORDS[prompt][0], pb = PROMPT_WORDS[prompt][1];
 		const box = L.prompt ?? s;
 		const rx = box.x, rw = box.w, ry = box.y + up, rh = box.h;
 		render.drawRoundRect(rx, ry, rw, rh, C.ink, 6);
@@ -316,9 +317,9 @@ function drawMenu() {
 	render.fillRectangle(C.fill, 0, 0, W, H);
 	const pos = `${menu.at + 1} / ${menu.items.length}`;
 	if (L.round) {
-		text(`Menu · ${pos}`, F.status, C.track, 40, 16, W - 80, "center");
+		text(`${menu.title} · ${pos}`, F.status, C.track, 40, 16, W - 80, "center");
 	} else {
-		text("Menu", F.status, C.paper, 10, 5, W - 20, "left");
+		text(menu.title, F.status, C.paper, 10, 5, W - 20, "left");
 		text(pos, F.status, C.track, 10, 5, W - 20, "right");
 		render.fillRectangle(C.track, 10, headH - 2, W - 20, 1);
 	}
@@ -426,8 +427,7 @@ function pitch(type, key) {
 			if (now < pr.limit) light(TINT.white);
 		}
 	} else if (pr.limit) {
-		let crossed = false;
-		for (const b of pr.bands) if (countBefore < b.pitch && b.pitch <= count) crossed = true;
+		const crossed = pr.bands.some((b) => countBefore < b.pitch && b.pitch <= count);
 		if (countBefore < pr.limit && count >= pr.limit) {
 			haptics.limit();
 			light(TINT.red);
@@ -478,17 +478,47 @@ function openMenu() {
 				["Out, no pitch", ACT.OUT],
 			];
 	items.push(["Take off 1 pitch", ACT.MINUS]);
-	// Linked, pitching changes are made in Dugout Relief: it knows who's next.
-	// The line stays, so the coach knows where it went.
-	if (!link.linked()) items.push(["New pitcher", ACT.PITCHER]);
+	// Linked, Dugout Relief says who can come in. Until it has, changes are made
+	// there; the line stays, so the coach knows where it went.
+	if (!link.linked() || link.canPick()) items.push(["New pitcher", ACT.PITCHER]);
 	else items.push(["Change pitcher on phone", ACT.PHONE]);
 	// Offer Reset game in place of New game while counts haven't reached Dugout Relief.
 	if ((!link.linked() && game.inProgress()) || (link.linked() && link.waiting() > 0)) items.push(["Reset game", ACT.RESET]);
 	else items.push(["New game", ACT.NEW]);
 	if (link.linked()) items.push(["Unlink phone", ACT.UNLINK]);
-	menu = { items, at: 0 };
+	show("Menu", items);
+}
+
+function show(title, items) {
+	menu = { title, items, at: 0 };
 	anim = null;
 	redraw();
+}
+
+// Who can come in, best first, with what each has left.
+function openPicker() {
+	const softball = game.pitcher.sport === SPORT.SOFTBALL;
+	const items = link.arms.split(";").map((arm) => {
+		const a = arm.split("/"), no = a[0], limit = a[1], count = a[2];
+		const left = softball ? plural(limit - count, "inning", "innings") : `${limit - count} left`;
+		return [+limit ? `#${no} · ${left}` : `#${no}`, ACT.PICK, arm];
+	});
+	items.push(["Others on phone", ACT.PHONE]);
+	show("New pitcher", items);
+}
+
+// Brings in `arm`; without one, takes a pick back: false when there's none.
+function change(arm) {
+	const was = game.play.count, inning = game.lastInning();
+	if (arm) game.pickPitcher(arm);
+	else if (!game.takeBackPick()) return false;
+	const { name } = game.pitcher;
+	link.picked((arm ? "" : "-") + name.slice(1), was, inning);
+	haptics.tick(PITCH.IN_PLAY);
+	finish(0);
+	relight();
+	say(arm ? `${name} pitching` : `Back to ${name || "pitcher"}`);
+	return true;
 }
 
 // ── Buttons ──────────────────────────────────────────────────────────────────
@@ -496,7 +526,7 @@ export function click(type) {
 	wake();
 	haptics.acknowledge();
 	if (menu) {
-		const id = menu.items[menu.at][1];
+		const id = menu.items[menu.at][1], arm = menu.items[menu.at][2];
 		if (type === "up") menu.at = Math.max(0, menu.at - 1);
 		else if (type === "down") menu.at = Math.min(menu.items.length - 1, menu.at + 1);
 		else menu = null; // Select runs the item, Back just closes
@@ -506,36 +536,30 @@ export function click(type) {
 		else if (id === ACT.HBP) pitch(PITCH.HIT_BY_PITCH);
 		else if (id === ACT.OUT) outNoPitch();
 		else if (id === ACT.MINUS) takeBack(game.minusOne(), "Count is 0");
-		else if (id === ACT.PITCHER) { game.newPitcher(); light(TINT.white); finish(0); }
-		else if (id === ACT.PHONE) say("Change on phone");
 		else if (id === ACT.NEW) showPrompt(PROMPT.NEW_GAME);
 		else if (id === ACT.RESET) showPrompt(PROMPT.RESET);
 		else if (id === ACT.UNLINK) link.forget();
+		else if (id === ACT.PITCHER && !link.linked()) { game.newPitcher(); light(TINT.white); finish(0); }
+		// Dugout Relief may have changed the list while it was open.
+		else if (id === ACT.PICK && link.arms.split(";").includes(arm)) change(arm);
+		else if (id !== ACT.PHONE && link.canPick()) openPicker();
+		else say("Change on phone");
 		return;
 	}
 	if (type === "select") {
 		if (prompt === PROMPT.OUT) return outNoPitch();
 		if (prompt === PROMPT.INNING) { game.endFielding(); return finish(0); }
-		if (prompt === PROMPT.NEW_GAME) { game.newGame(!link.linked()); light(TINT.white); return finish(0); }
-		if (prompt === PROMPT.RESET) {
-			game.resetGame(!link.linked());
-			const unsent = link.discard(true);
+		if (prompt === PROMPT.NEW_GAME) { game.newGame(!link.linked()); link.newGame(); light(TINT.white); return finish(0); }
+		if (prompt) {
+			const ended = prompt === PROMPT.ENDED;
+			game.resetGame(ended || !link.linked());
+			const unsent = link.discard(!ended);
 			light(TINT.white);
 			haptics.buzz(haptics.PAT.UNDO);
 			prompt = PROMPT.NONE;
 			later("prompt", 0);
 			glance();
-			return say(unsent ? "Nothing sent" : "Game reset");
-		}
-		if (prompt === PROMPT.ENDED) {
-			game.resetGame(true);
-			link.discard(false);
-			light(TINT.white);
-			haptics.buzz(haptics.PAT.UNDO);
-			prompt = PROMPT.NONE;
-			later("prompt", 0);
-			glance();
-			return say("Game closed");
+			return say(ended ? "Game closed" : unsent ? "Nothing sent" : "Game reset");
 		}
 		if (game.play.batting) { game.takeField(); return finish(0); }
 		return pitch(PITCH.STRIKE, KEY.select);
@@ -565,7 +589,7 @@ export function longPress(type) {
 	wake();
 	haptics.acknowledge();
 	if (menu) return;
-	if (type === "up") takeBack(game.undo(), "Nothing to undo");
+	if (type === "up") change() || takeBack(game.undo(), "Nothing to undo");
 	else if (type === "down") openMenu();
 	else if (prompt <= PROMPT.OUT) {
 		if (!game.play.batting) showFlash(KEY.select, "In play");
@@ -639,6 +663,7 @@ export function refresh(news) {
 		return showPrompt(PROMPT.ENDED);
 	}
 	haptics.tick(PITCH.IN_PLAY);
+	if (news === link.NEWS.PITCHER) menu = null; // who can come in changed too
 	if (news === link.NEWS.PITCHER || news === link.NEWS.INNING) {
 		prompt = PROMPT.NONE;
 		later("prompt", 0);
