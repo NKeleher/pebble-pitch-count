@@ -39,32 +39,32 @@ const PLAY_KEYS = [
 	"pitchedThisInning",
 	"batting",
 	"fieldedYet",
+	"up",
 ];
 // count: pitches by the current pitcher, this game. batterFirst: the pitch
 // number of the current (or last) batter's first pitch. inning: the innings we
 // field, from 1. inningsPitched: softball, innings this pitcher threw in.
 // batterOpen: a batter has seen a pitch and is still up. batting: our half at
 // the plate, pitches don't count. fieldedYet: the first Take the field keeps
-// inning 1.
+// inning 1. up: who's at bat, from 0, or who leads off while we field.
 const unpack = (a) => {
 	const p = {}, ok = Array.isArray(a);
 	for (let i = 0; i < PLAY_KEYS.length; i++) p[PLAY_KEYS[i]] = (ok && +a[i]) || 0;
 	p.inning ||= 1;
 	return p;
 };
-const pack = (p) => {
-	const a = new Array(PLAY_KEYS.length);
-	for (let i = 0; i < PLAY_KEYS.length; i++) a[i] = +p[PLAY_KEYS[i]];
-	return a;
-};
+// "12,8,1,0,...": a play as text takes a tenth of the memory of an object.
+const pack = (p) => PLAY_KEYS.map((k) => +p[k]).join(",");
 const KEY = "game";
 
 export let play = unpack();
-let undoStack = [];
+let undoStack = []; // packed, newest last
 let before = null; // the game before a pick, until the new pitcher throws
 // What Dugout Relief says about the pitcher. limit 0: not heard yet.
 export const pitcher = { name: "", limit: 0, bands: [], sport: SPORT.BASEBALL, number: 0 };
 let bandsRaw = "";
+// Who bats, from Dugout Relief: uniform numbers in order, "" for none.
+export let batters = [];
 export let changedAt = 0; // ms; 0 never
 
 function write(touch) {
@@ -74,8 +74,9 @@ function write(touch) {
 		JSON.stringify({
 			v: VERSION,
 			p: pack(play),
-			u: undoStack.map(pack),
+			u: undoStack,
 			r: [name, limit, bandsRaw, sport, number],
+			o: batters.join(","),
 			t: changedAt,
 		});
 	try {
@@ -94,9 +95,11 @@ export function load() {
 		saved = JSON.parse(localStorage.getItem(KEY));
 	} catch {}
 	if (saved?.v !== VERSION) return;
-	play = unpack(saved.p);
-	undoStack = Array.isArray(saved.u) ? saved.u.slice(-UNDO_MAX).map(unpack) : [];
+	// Before 1.3.0 these were arrays: String() makes them the same text.
+	play = unpack(String(saved.p).split(","));
+	undoStack = Array.isArray(saved.u) ? saved.u.slice(-UNDO_MAX).map(String) : [];
 	changedAt = saved.t || 0;
+	batters = saved.o ? saved.o.split(",") : [];
 	const r = Array.isArray(saved.r) ? saved.r : [];
 	pitcher.number = r[4] | 0;
 	setPitcher(typeof r[0] === "string" ? r[0] : "", r[1] | 0, typeof r[2] === "string" ? r[2] : "", r[3] | 0, false);
@@ -109,7 +112,7 @@ function dropHistory() {
 
 function pushUndo() {
 	if (undoStack.length === UNDO_MAX) undoStack.shift();
-	undoStack.push({ ...play });
+	undoStack.push(pack(play));
 }
 
 function endBatter() {
@@ -190,6 +193,7 @@ export function endFielding() {
 export function takeField() {
 	if (!play.batting) return;
 	pushUndo();
+	leadOff();
 	play.batting = 0;
 	// A team that bats first fields inning 1 next; everyone else moves on.
 	if (play.fieldedYet) play.inning++;
@@ -197,6 +201,37 @@ export function takeField() {
 	endBatter();
 	play.pitchedThisInning = 0;
 	write(1);
+}
+
+/** The batter `by` places on (-1: back) is up. Not one to undo: going back is. */
+export function step(by) {
+	const n = batters.length;
+	play.up = (play.up + by + n) % n;
+	write(1);
+}
+
+// The last out was most likely the batter's: the next one leads off. Not when
+// we field first after all, and no one has batted.
+function leadOff() {
+	if (batters.length && (play.fieldedYet || play.up)) step(1);
+}
+
+/** The order from Dugout Relief. Whoever is up stays up, by number; without
+ *  one, or once they've left, the spot does. `another` game starts at the top. */
+export function setOrder(raw, another) {
+	if (another) play.up = 0;
+	if (raw === batters.join(",")) return;
+	const next = raw ? raw.split(",") : [];
+	const moved = (p) => {
+		const no = batters[p.up], at = next.indexOf(no);
+		if (no && at >= 0 && at === next.lastIndexOf(no)) p.up = at;
+		else if (next.length && p.up >= next.length) p.up = 0;
+		return p;
+	};
+	moved(play);
+	undoStack = undoStack.map((s) => pack(moved(unpack(s.split(",")))));
+	batters = next;
+	write(0);
 }
 
 // A new pitcher can't be undone: Dugout Relief may already have taken the
@@ -241,6 +276,7 @@ export function takeBackPick() {
 	if (!before || undoStack.length) return false;
 	const was = before;
 	before = null;
+	was[0].up = play.up; // our batters went on meanwhile
 	play = was[0];
 	undoStack = was[1];
 	bringIn(was[2], was[3], was[4]);
@@ -280,7 +316,10 @@ export function inProgress() {
 
 export function undo() {
 	if (!undoStack.length) return false;
-	play = undoStack.pop();
+	const was = play;
+	play = unpack(undoStack.pop().split(","));
+	// Back in the field: who's up stays, for when we bat again.
+	if (was.batting) play.up = was.up;
 	write(1);
 	return true;
 }
@@ -321,15 +360,19 @@ export function adoptCount(count) {
 	return true;
 }
 
-/** Dugout Relief changed the inning on the phone (forward or back). */
-export function adoptInning(inning) {
+/** Dugout Relief changed the inning on the phone (forward or back). `turn`,
+ *  only when we bat first: 1, it went on, so we're up, and Take the field is
+ *  what adds the inning here; -1, it went back, so we're in the field. */
+export function adoptInning(inning, turn) {
 	inning = Math.max(1, Math.min(inning | 0, 99));
-	if (inning === play.inning) return false;
-	play.inning = inning;
+	const bat = turn > 0 ? 1 : 0, last = inning - bat;
+	if (last === play.inning && (bat ? play.batting && play.fieldedYet : !(turn && play.batting))) return false;
+	if (!bat && play.batting && inning > play.inning) leadOff();
+	if (last !== play.inning) play.pitchedThisInning = 0;
+	play.inning = last;
 	if (inning > 1) play.fieldedYet = 1;
 	play.outs = 0;
-	play.batting = 0;
-	play.pitchedThisInning = 0;
+	play.batting = bat;
 	endBatter();
 	dropHistory();
 	write(1);

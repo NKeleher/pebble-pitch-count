@@ -375,7 +375,7 @@ uniform numbers cross the link.
   "no player names cross the link" and "works standalone offline").
 - "Guaranteed rule compliance" (limits come from Dugout Relief defaults or the
   coach's own settings and should always be checked against local league rules).
-- That the watch edits lineups, picks relievers when linked, shows season stats,
+- That the watch edits lineups, shows season stats,
   or replaces the Dugout Relief web app.
 - Support for older Pebble models (`aplite`, `basalt`, `chalk`, `diorite`)
   unless built and tested in `targetPlatforms`.

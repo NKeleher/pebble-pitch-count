@@ -455,6 +455,11 @@ hardware keys.
   caption switches to its immediate action (`Out`, `Bat`, `Start`, `Field`) in
   high-contrast ink/white. When only Select is valid (`Three outs`, `New game?`,
   or batting), `B` and `F` dim to `#555555` (`emery`) or `#aaaaaa` (`gabbro`).
+- **At bat:** With a batting order, `B` and `F` become up and down arrows
+  (`Prev`, `Next` on `emery`). The batter's number is the 100px headline in
+  Relief Green, so it isn't read as a count; a batter with no number shows
+  their spot in Neutral Muted, named in the header (`Batter 3`). No gauge,
+  `of 85` or balls-strikes-outs row.
 - **Press & hold feedback:** A short press lights the key in Relief Green
   (`#005555`) for 120 ms. Holding a key animates a Relief Green fill rising
   from the bottom of the key cell (`emery`) or an expanding Relief Green disc
@@ -465,7 +470,9 @@ hardware keys.
 One plain-English status message (up to two centered lines) evaluated in strict
 priority order (`sentence()` in `src/embeddedjs/mound.js`):
 
-1. Batting half-inning → `"We're batting"` / `"Press S to field"` (`fill`)
+1. Batting half-inning → `"On deck #7"` / `"In the hole #4"` (`fill`; "Then"
+   for "In the hole" where it won't fit), or with no order from Dugout Relief
+   `"We're batting"` / `"Press S to field"`
 2. Unclaimed link code → `"Code 1234 5678"` / `"Dugout Relief Settings"` (`fill`)
 3. Requesting code → `"Getting a code"` (`fill`)
 4. Linked, no limits yet → `"Open Dugout Relief"` / `"for limits"` (`fill`)

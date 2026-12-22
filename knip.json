@@ -13,6 +13,7 @@
     "tests/**/*.test.js"
   ],
   "paths": {
+    "clock": ["./src/embeddedjs/clock.js"],
     "game": ["./src/embeddedjs/game.js"],
     "haptics": ["./src/embeddedjs/haptics.js"],
     "ink": ["./src/embeddedjs/ink.js"],
@@ -22,7 +23,9 @@
   },
   "ignoreDependencies": [
     "pebble",
-    "commodetto"
+    "commodetto",
+    "time",
+    "timer"
   ],
   "ignoreBinaries": [
     "pebble"

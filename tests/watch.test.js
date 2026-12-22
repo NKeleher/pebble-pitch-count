@@ -33,6 +33,109 @@ const ls = makeStorage();
 globalThis.localStorage = ls;
 const game = await import("../src/embeddedjs/game.js");
 
+test("game.js: our half, who's up through innings, undo and a new order", () => {
+	const up = () => game.batters[game.play.up];
+	game.newGame(true);
+	game.setOrder("12,7,,4");
+	game.pitch(game.PITCH.BALL);
+	game.endFielding();
+	assert.equal(up(), "12");
+	game.step(1);
+	assert.equal(up(), "7");
+	game.step(-1);
+	game.step(-1);
+	assert.equal(up(), "4", "wraps round");
+	game.step(1);
+	game.step(1);
+
+	// Field: the last out was #7's, so the batter with no number leads off.
+	game.takeField();
+	assert.equal(game.play.up, 2);
+	// Pressed by mistake: #7 is still up.
+	game.undo();
+	assert.equal(game.play.batting, 1);
+	assert.equal(up(), "7");
+	// Batting undone: who's up stays for when we bat again.
+	game.undo();
+	assert.equal(game.play.batting, 0);
+	assert.equal(up(), "7");
+
+	// Whoever is up stays up when the order changes, by number...
+	game.setOrder("4,12,7,9");
+	assert.equal(up(), "7");
+	// ...and gone, it's whoever has the spot; past the end, the top.
+	game.setOrder("4,12,9");
+	assert.equal(up(), "9");
+	game.setOrder("4,12");
+	assert.equal(up(), "4");
+	// Two with one number: the spot.
+	game.step(1);
+	game.setOrder("12,12,4");
+	assert.equal(game.play.up, 1);
+
+	// A pick taken back after our batters went on: they stay where they are.
+	game.newGame(false);
+	game.setPitcher("#12", 85, "", game.SPORT.BASEBALL);
+	game.pickPitcher("7/85/0/");
+	game.step(1);
+	assert.equal(game.takeBackPick(), true);
+	assert.equal(game.play.up, 1);
+
+	// Kept through a restart.
+	game.load();
+	assert.equal(game.play.up, 1);
+	assert.equal(game.batters.join(","), "12,12,4");
+	game.setOrder("");
+	assert.equal(game.batters.length, 0);
+
+	// A game saved by 1.2.0, updated in the middle of it: its undo too.
+	ls.setItem("game", JSON.stringify({ v: 2, p: [5, 4, 1, 0, 1, 2, 0, 1, 1, 0, 1], u: [[4, 4, 0, 0, 1, 2, 0, 1, 1, 0, 1]], r: ["#12", 85, "", 0, 3], t: 1 }));
+	game.load();
+	assert.equal(game.play.count, 5);
+	assert.equal(game.play.inning, 2);
+	assert.equal(game.play.up, 0);
+	assert.equal(game.undo(), true);
+	assert.equal(game.play.count, 4);
+	assert.equal(game.play.balls, 0);
+});
+
+test("game.js: batting first, the inning is the phone's while we bat", () => {
+	game.newGame(true);
+	game.setOrder("12,7,4");
+	// Fielding first after all: no one has batted.
+	game.endFielding();
+	game.takeField();
+	assert.equal(game.play.up, 0);
+	assert.equal(game.play.inning, 1);
+	game.pitch(game.PITCH.BALL);
+
+	// The phone goes to inning 2 first: we're up, and Field makes it inning 2.
+	assert.equal(game.adoptInning(2, 1), true);
+	assert.equal(game.play.batting, 1);
+	assert.equal(game.lastInning(), 1);
+	assert.equal(game.adoptInning(2, 1), false, "already there");
+	game.takeField();
+	assert.equal(game.play.inning, 2);
+
+	// The watch first: the phone's inning 3 changes nothing.
+	game.pitch(game.PITCH.BALL);
+	game.endFielding();
+	game.step(1);
+	assert.equal(game.adoptInning(3, 1), false);
+	assert.equal(game.play.batting, 1);
+	// Next inning undone on the phone: back in the field.
+	assert.equal(game.adoptInning(2, -1), true);
+	assert.equal(game.play.batting, 0);
+	assert.equal(game.play.inning, 2);
+
+	// Home: the phone's next inning takes the field, as Field does.
+	game.endFielding();
+	const { up } = game.play;
+	assert.equal(game.adoptInning(3, 0), true);
+	assert.equal(game.play.batting, 0);
+	assert.equal(game.play.up, (up + 1) % 3);
+});
+
 // The Appstore finds our app (store/LISTING.md) by this: another makes a second app.
 test("package.json: the Appstore app's UUID", () => {
 	const { pebble } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -132,7 +235,7 @@ test("game.js: adoptCount and adoptPitcher clamp negative/float values; load() w
 	assert.doesNotThrow(() => game.pitch(game.PITCH.BALL));
 	assert.equal(game.play.count, 3);
 	const saved = JSON.parse(ls.store.get("game"));
-	assert.equal(saved.p[0], 3);
+	assert.equal(saved.p.split(",")[0], "3");
 	assert.deepEqual(saved.u, []);
 
 	// load() does not write back to localStorage
@@ -311,6 +414,76 @@ test("game.js: adoptInning (forward, backward, same-inning) and softball innings
 	assert.equal(game.pitcher.sport, game.SPORT.BASEBALL);
 });
 
+test("clock.js: many timers on one system timer, never moved once due", async () => {
+	let sys = null, made = 0;
+	globalThis.__ticks = 0;
+	const move = (first, repeat) => {
+		assert.ok(!sys.at || sys.at > globalThis.__ticks, "not moved once due");
+		assert.ok(first > 0 && repeat > 0);
+		sys.at = globalThis.__ticks + first;
+		sys.repeat = repeat;
+	};
+	globalThis.__Timer = {
+		set(fn, first, repeat) {
+			made++;
+			sys = { fn };
+			move(first, repeat);
+			return sys;
+		},
+		schedule: (_t, first, repeat) => move(first, repeat),
+	};
+	const js = (code) => ({ url: `data:text/javascript,${code}//clock`, shortCircuit: true });
+	const hooks = registerHooks({
+		resolve: (s, c, next) =>
+			s === "time" ? js("export default { get ticks() { return globalThis.__ticks | 0; } };") : s === "timer" ? js("export default globalThis.__Timer;") : next(s, c),
+	});
+	const run = (ms) => {
+		const end = globalThis.__ticks + ms;
+		while (sys && sys.at <= end) {
+			globalThis.__ticks = Math.max(globalThis.__ticks, sys.at);
+			sys.at += sys.repeat; // as Moddable does, before the callback
+			sys.fn();
+		}
+		globalThis.__ticks = end;
+	};
+	try {
+		const { ring, cancel } = await import("../src/embeddedjs/clock.js?own");
+		const rang = [];
+		ring(100, () => rang.push("b"));
+		ring(20, () => rang.push("a"));
+		const gone = ring(50, () => rang.push("never"));
+		ring(30, () => ring(30, () => rang.push("set by another"))); // at 60
+		cancel(gone);
+		run(200);
+		assert.deepEqual(rang, ["a", "set by another", "b"]);
+
+		// Two due together, the first cancelling the second.
+		let second;
+		ring(10, () => cancel(second));
+		second = ring(10, () => rang.push("never"));
+		run(50);
+		assert.equal(rang.length, 3);
+
+		// Set after a slow save, with one overdue: the overdue one sees to both.
+		ring(10, () => rang.push("overdue"));
+		globalThis.__ticks += 25;
+		ring(5, () => rang.push("after it"));
+		run(40);
+		assert.deepEqual(rang.slice(3), ["overdue", "after it"]);
+
+		// The watch's ticks pass 2^31.
+		globalThis.__ticks = 2 ** 31 - 10;
+		sys.at = globalThis.__ticks + 5;
+		run(6);
+		ring(40, () => rang.push("past the wrap"));
+		run(60);
+		assert.equal(rang.at(-1), "past the wrap");
+		assert.equal(made, 1);
+	} finally {
+		hooks.deregister();
+	}
+});
+
 test("link.js: page inning changes (baseball + softball + offline heard race)", async () => {
 	// Resolve Alloy bare specifiers and mock Pebble runtime globals for link.js.
 	const origSetTimeout = globalThis.setTimeout;
@@ -325,6 +498,9 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		return t;
 	};
 	const bareMap = {
+		time: "data:text/javascript,export default { get ticks() { return Math.round(performance.now()); } };",
+		timer: `data:text/javascript,${encodeURIComponent("let id, f; export default { set(fn, ms) { f = fn; id = setTimeout(f, ms); return 1; }, schedule(_t, ms) { clearTimeout(id); id = setTimeout(f, ms); } };")}`,
+		clock: new URL("../src/embeddedjs/clock.js", import.meta.url).href,
 		game: new URL("../src/embeddedjs/game.js", import.meta.url).href,
 		haptics: new URL("../src/embeddedjs/haptics.js", import.meta.url).href,
 	};
@@ -732,6 +908,25 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		lateCount(401, null);
 		await settle();
 		assert.equal(JSON.parse(ls.getItem("link")).id, "N3");
+
+		// The next game is away: it opens at bat, once.
+		pushFromPage({ live: false, pitcherNo: m, ended: true });
+		await waitFor(() => JSON.parse(ls.getItem("link")).pageEnded === 1 && waitReply);
+		game.resetGame(false);
+		link.discard(false);
+		const away = { batsFirst: true, order: "12,7,,4" };
+		pushFromPage(onPage({ pitcherNo: m + 1, total: 0, inning: 1, ...away }));
+		await waitFor(() => game.play.batting === 1 && waitReply);
+		assert.deepEqual(game.batters, ["12", "7", "", "4"]);
+		game.takeField();
+		link.changed();
+		pushFromPage(onPage({ pitcherNo: m + 1, total: 0, inning: 1, limit: 75, ...away }));
+		await waitFor(() => game.pitcher.limit === 75 && waitReply);
+		assert.equal(game.play.batting, 0, "in the field: it stays there");
+		pushFromPage(onPage({ pitcherNo: m + 1, total: 0, inning: 2, ...away }));
+		await waitFor(() => game.play.batting === 1 && waitReply);
+		link.forget();
+		assert.equal(game.batters.length, 0, "unlinked: no order");
 
 		// Stop background polling cleanly so no ref'd timer keeps Node alive
 		globalThis.watch.connected.pebblekit = false;

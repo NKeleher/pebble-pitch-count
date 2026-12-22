@@ -48,6 +48,9 @@ are enabled (and not batting or in the menu), tapping level with `B`, `S`, or
 `F` counts that pitch, and swiping horizontally across the glass records
 `In play`.
 
+While your team bats and the watch is linked, it shows who's up, on deck and in
+the hole. Down is the next batter, Up the one before, and Select takes the field.
+
 **Menu actions:** `We're batting` / `Take the field`, `Hit by pitch`,
 `Out, no pitch`, `Take off 1 pitch`, `New pitcher`, `New game` or
 `Reset game`, and `Unlink phone` (when linked).
@@ -103,6 +106,7 @@ src/
     mound.js        # Single live screen (The Mound), prompts, touch, menu
     game.js         # Pitching rules, batter/inning state, localStorage
     link.js         # Relay protocol, offline queue, AppMessage bridge
+    clock.js        # Every timer in the app, on one system timer
     haptics.js      # Vibration patterns and limit repeat timer
     ink.js          # 64-color palette, fonts, text layout helper
     shape-rect.js   # Pebble Time 2 (emery) layout and action bar

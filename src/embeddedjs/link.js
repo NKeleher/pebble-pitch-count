@@ -15,6 +15,7 @@
 // The message says "pitcher number P's count is now N". Either side may move
 // to a new pitcher; the higher number wins. A pick made here goes in every
 // message until Dugout Relief has it; if both changed at once, its own stands.
+import { cancel, ring } from "clock";
 import * as game from "game";
 import * as haptics from "haptics";
 import Message from "pebble/message";
@@ -117,10 +118,10 @@ function setState(s) {
 
 function scheduleRetry() {
 	if (retryTimer) return;
-	retryTimer = setTimeout(() => {
+	retryTimer = ring(retryMs, () => {
 		retryTimer = null;
 		sendLatest();
-	}, retryMs);
+	});
 	retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
 }
 
@@ -164,11 +165,11 @@ function flush() {
 		phone.write(new Map([["req", next.j]]));
 	} catch {
 		outbox.unshift(next); // the link refused it: try again soon
-		setTimeout(() => {
+		ring(500, () => {
 			if (!watch.connected.pebblekit) return;
 			canWrite = true;
 			flush();
-		}, 500);
+		});
 	}
 }
 
@@ -179,12 +180,12 @@ const TIMEOUT_MS = { send: 10000, poll: (POLL_WAIT_S + 10) * 1000 };
 function request(lane, method, path, body) {
 	return new Promise((resolve, reject) => {
 		const n = ++lastReq;
-		const timer = setTimeout(() => {
+		const timer = ring(TIMEOUT_MS[lane], () => {
 			replies.delete(n);
 			reject(new Error("timeout"));
-		}, TIMEOUT_MS[lane]);
+		});
 		replies.set(n, (r) => {
-			clearTimeout(timer);
+			cancel(timer);
 			replies.delete(n);
 			if (!(r.s >= 200 && r.s <= 299)) return reject(new Error(`http ${r.s}`));
 			try {
@@ -212,7 +213,7 @@ function request(lane, method, path, body) {
 const gone = (e) => e.message === "http 401" || e.message === "http 404";
 function unlink() {
 	if (retryTimer) {
-		clearTimeout(retryTimer);
+		cancel(retryTimer);
 		retryTimer = null;
 	}
 	retryMs = RETRY_FIRST_MS;
@@ -222,6 +223,7 @@ function unlink() {
 	after = lastPost = applied = appCount = appTime = pageInning = pageEnded = 0;
 	pageSoftball = -1;
 	arms = changes = "";
+	game.setOrder("");
 	save();
 	onChange();
 }
@@ -278,7 +280,8 @@ function received(b, relaySeq) {
 	const total = typeof b.total === "number" ? b.total : null;
 	let settled = acked === seq && !inFlight && relaySeq > lastPost;
 	if (live) {
-		pageEnded = 0;
+		game.setOrder(b.order || "", pageEnded);
+		if (pageEnded) pageEnded = pageInning = 0;
 		// The same number for someone else: both changed at once, and its own stands.
 		if (theirs > mine || (theirs === mine && changes && (b.uniform ? `#${b.uniform}` : "") !== game.pitcher.name)) {
 			const count = total ?? 0;
@@ -310,11 +313,11 @@ function received(b, relaySeq) {
 	if (typeof b.inning === "number" && b.inning >= 1 && theirs >= mine) {
 		const inn = b.inning | 0;
 		if (inn !== pageInning) {
-			pageInning = inn;
-			if (game.adoptInning(inn)) {
+			if (game.adoptInning(inn, b.batsFirst && pageInning ? inn - pageInning : 0)) {
 				inningChanged = true;
 				if (news < NEWS.INNING) news = NEWS.INNING;
-			}
+			} else if (b.batsFirst && inn === 1 && !total && !game.inProgress()) game.endFielding();
+			pageInning = inn;
 		}
 	}
 	// Softball innings follow the page; baseball counts follow the page once settled.
@@ -402,7 +405,7 @@ async function poll() {
 }
 
 function sleep(ms) {
-	return new Promise((resolve) => setTimeout(resolve, ms));
+	return new Promise((resolve) => ring(ms, resolve));
 }
 
 export function start(changed) {
@@ -449,7 +452,7 @@ export const waiting = () => seq - acked;
  *  rewind=false (Game ended confirmed): keep after/pageEnded so it won't re-prompt. */
 export function discard(rewind = true) {
 	if (retryTimer) {
-		clearTimeout(retryTimer);
+		cancel(retryTimer);
 		retryTimer = null;
 	}
 	retryMs = RETRY_FIRST_MS;

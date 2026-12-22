@@ -2,7 +2,7 @@
 // letters on its right. Pebble Time 2 has shape-rect.js; the manifest gives
 // each watch its own as "shape".
 import * as game from "game";
-import { C, F, render, text } from "ink";
+import { arrow, C, F, render, text } from "ink";
 
 const INSET = 6, THICK = 14; // the ring
 const ARC_START = 210, ARC_SWEEP = 300; // degrees from 12 o'clock, clockwise
@@ -112,7 +112,11 @@ export function buttons(l, lit, fill, sNow, sOnly) {
 	for (let z = 0; z < 3; z++) {
 		const c = letterAt(l, z), r = z === lit ? Math.round(16 * fill) : 0;
 		if (r > 0) render.drawCircle(C.fill, c.x, c.y, r, 0, 360);
-		const col = r >= 10 ? C.paper : z === 1 && sNow ? C.ink : sOnly ? C.track : C.muted;
+		const col = r >= 10 ? C.paper : z === 1 && sNow ? C.ink : sOnly === 1 ? C.track : C.muted;
+		if (sOnly === 2 && z !== 1) {
+			arrow(c.x, c.y, z, r >= 10 ? C.paper : C.ink);
+			continue;
+		}
 		text("BSF"[z], F.letter, col, c.x - 12, c.y - (F.letter.height >> 1) - 5, 24, "center");
 	}
 }
@@ -122,8 +126,9 @@ export function drawButtons(l, lit, fill, sNow, sOnly) {
 	const c = letterAt(l, lit), r = Math.round(16 * fill);
 	render.begin(c.x - 17, c.y - 17, 34, 34);
 	if (r > 0) render.drawCircle(C.fill, c.x, c.y, r, 0, 360);
-	const col = r >= 10 ? C.paper : lit === 1 && sNow ? C.ink : sOnly ? C.track : C.muted;
-	text("BSF"[lit], F.letter, col, c.x - 12, c.y - (F.letter.height >> 1) - 5, 24, "center");
+	const col = r >= 10 ? C.paper : lit === 1 && sNow ? C.ink : sOnly === 1 ? C.track : C.muted;
+	if (sOnly === 2 && lit !== 1) arrow(c.x, c.y, lit, r >= 10 ? C.paper : C.ink);
+	else text("BSF"[lit], F.letter, col, c.x - 12, c.y - (F.letter.height >> 1) - 5, 24, "center");
 	render.end();
 	return true;
 }

@@ -2,7 +2,7 @@
 // button letters and a bar for the limit. Round 2 has shape-round.js; the
 // manifest gives each watch its own as "shape".
 import * as game from "game";
-import { C, F, render, text, width } from "ink";
+import { arrow, C, F, render, text, width } from "ink";
 
 const BAR_W = 34; // the system ActionBarLayer's width on Pebble Time 2
 
@@ -62,8 +62,9 @@ export const letterAt = (l, z) => ({ x: l.contentW + (BAR_W >> 1), y: (l.h >> 1)
 
 // Each key: its letter, and under it what holding it does, or for S, `sNow`:
 // what a press does during a prompt, in white. Key `lit` fills Relief Green
-// from the bottom, `fill` of the way (1: lit). `sOnly`: B and F are inactive.
-const HOLD = ["Undo", "Play", "Menu"];
+// from the bottom, `fill` of the way (1: lit). `sOnly`: B and F are inactive
+// (1), or arrows through the batting order (2).
+const HOLD = ["Undo", "Play", "Menu"], STEP = ["Prev", , "Next"];
 export function buttons(l, lit, fill, sNow, sOnly) {
 	render.fillRectangle(C.ink, l.contentW, 0, BAR_W, render.height);
 	const keyH = Math.floor((l.h * 25) / 100) - 6;
@@ -77,9 +78,11 @@ export function buttons(l, lit, fill, sNow, sOnly) {
 			const h = Math.round(keyH * fill);
 			render.fillRectangle(C.fill, l.contentW + 2, c.y + (keyH >> 1) - h, BAR_W - 4, h);
 		}
-		const dim = sOnly && z !== 1;
-		const now = z === 1 && sNow;
-		text("BSF"[z], F.letter, dim ? C.muted : C.paper, c.x - 12, c.y - (F.letter.height >> 1) - 8, 24, "center");
+		const step = sOnly === 2 && STEP[z];
+		const dim = sOnly && z !== 1 && !step;
+		const now = z === 1 ? sNow : step;
+		if (step) arrow(c.x, c.y - 6, z, C.paper);
+		else text("BSF"[z], F.letter, dim ? C.muted : C.paper, c.x - 12, c.y - (F.letter.height >> 1) - 8, 24, "center");
 		text(now || HOLD[z], F.status, dim ? C.muted : z === lit || now ? C.paper : C.track, l.contentW, c.y + 6, BAR_W, "center");
 	}
 }
