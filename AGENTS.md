@@ -52,9 +52,9 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
 - **Minified build:** `npm run build` writes shortened copies of the modules to
   `src/embeddedjs/min/` (`scripts/minify.mjs`), which the manifest builds from,
   then runs `pebble build`. Names are loaded into RAM too, so this saves about
-  11 KB on Pebble Time 2. `pebble build` or `pebble publish` alone fails if the
-  copies are out of date. Don't bundle the modules into one: it overflows the
-  engine's stack.
+  11 KB on Pebble Time 2. Commit them with the source: CloudPebble builds
+  from `main` and runs no scripts. CI fails if they're out of date. Don't
+  bundle the modules into one: it overflows the engine's stack.
 - **Flash `localStorage` (8 KB file):** `game.js` packs game state and up to 12
   undo snapshots as compact numeric arrays under key `"game"`. Bump `VERSION`
   if `PLAY_KEYS` or saved schema changes. Preserve the quota-error fallback

@@ -1,0 +1,1 @@
+import r from"pebble/button";import*as e from"game";import*as o from"link";import*as s from"mound";e.load(),s.start(),o.start(s.refresh),new r({types:["up","select","down"],single:!0,long:{delay:500},raw:!0,onPush(r,e,o){if("raw"===o)return s.press(e,r);r&&("long"===o?s.longPress(e):s.click(e))}}),new r({type:"back",single:!0,onPush(r,e){r&&s.click(e)}});

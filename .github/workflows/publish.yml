@@ -56,6 +56,13 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           pebble doctor
 
+      - name: Check it's our Appstore app
+        env:
+          PEBBLE_FIREBASE_ID_TOKEN: ${{ secrets.PEBBLE_FIREBASE_ID_TOKEN }}
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          "$(uv tool dir)/pebble-tool/bin/python" scripts/check_app_id.py
+
       - name: Publish to Pebble Appstore
         env:
           PEBBLE_FIREBASE_ID_TOKEN: ${{ secrets.PEBBLE_FIREBASE_ID_TOKEN }}

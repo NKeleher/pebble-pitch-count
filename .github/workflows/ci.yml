@@ -28,6 +28,9 @@ jobs:
         run: |
           npm test
           npm run knip
+          npm run minify
+          git add -N src/embeddedjs/min
+          git diff --exit-code src/embeddedjs/min
 
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0

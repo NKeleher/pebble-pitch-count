@@ -8,6 +8,7 @@
   ],
   "project": [
     "src/embeddedjs/**/*.js",
+    "!src/embeddedjs/min/**",
     "src/pkjs/**/*.js",
     "tests/**/*.test.js"
   ],
