@@ -47,10 +47,13 @@
     "projectType": "moddable"
   },
   "devDependencies": {
-    "knip": "^6.57.0"
+    "knip": "^6.57.0",
+    "terser": "^5.51.4"
   },
   "scripts": {
+    "build": "npm run minify && pebble build",
     "knip": "knip",
+    "minify": "node scripts/minify.mjs",
     "test": "node --test tests/watch.test.js"
   }
 }

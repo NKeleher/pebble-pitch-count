@@ -80,7 +80,8 @@ small C FFI layer, and PebbleKit JS.
 ### Build and run
 
 ```bash
-pebble build
+npm ci
+npm run build
 pebble install --emulator emery
 pebble install --emulator gabbro
 pebble logs

@@ -16,7 +16,7 @@ import { C, F, render, text, width } from "ink";
 import * as link from "link";
 import * as shape from "shape";
 
-const { PITCH, EV, SPORT } = game;
+const PITCH = game.PITCH, EV = game.EV, SPORT = game.SPORT;
 
 const TINT = { red: 0xff0000, orange: 0xff5500, white: 0xffffff };
 const STALE_GAME_S = 6 * 60 * 60; // a game left this long is probably over

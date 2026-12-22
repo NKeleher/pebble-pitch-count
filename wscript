@@ -9,6 +9,14 @@ top = '.'
 out = 'build'
 
 
+def check_minified(ctx):
+    """`pebble build` alone packs whatever scripts/minify.mjs last wrote."""
+    for src in ctx.path.ant_glob('src/embeddedjs/*.js'):
+        out = ctx.path.find_node('src/embeddedjs/min/' + src.name)
+        if not out or os.path.getmtime(out.abspath()) < os.path.getmtime(src.abspath()):
+            ctx.fatal('{} changed since it was minified: use npm run build'.format(src.name))
+
+
 def options(ctx):
     ctx.load('pebble_sdk')
 
@@ -24,6 +32,7 @@ def configure(ctx):
 
 
 def build(ctx):
+    check_minified(ctx)
     ctx.load('pebble_sdk')
 
     build_worker = os.path.exists('worker_src')

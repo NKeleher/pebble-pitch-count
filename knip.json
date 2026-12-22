@@ -23,6 +23,9 @@
     "pebble",
     "commodetto"
   ],
+  "ignoreBinaries": [
+    "pebble"
+  ],
   "include": [
     "nsExports"
   ],

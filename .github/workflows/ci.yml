@@ -41,7 +41,7 @@ jobs:
       - name: Build and verify PBW
         run: |
           export PATH="$HOME/.local/bin:$PATH"
-          pebble build
+          npm run build
           pebble doctor
           uv run python -c '
           import json, os, zipfile
