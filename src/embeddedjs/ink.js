@@ -19,17 +19,19 @@ export const C = {
 
 const count = parseBMF(new Resource("BigShoulders-100.fnt"));
 count.bitmap = parseRLE(new Resource("BigShoulders-100-alpha.bm4"));
-const big = screen.round ? 24 : 28;
+// One object for each font: a second of the same size costs memory too.
+const bold = (size) => new render.Font("Gothic-Bold", size);
+const row = bold(18), name = bold(24), sentence = screen.round ? name : bold(28);
 export const F = {
 	count,
-	status: new render.Font("Gothic-Bold", 14),
-	row: new render.Font("Gothic-Bold", 18),
-	name: new render.Font("Gothic-Bold", 24),
+	status: bold(14),
+	row,
+	name,
 	of: new render.Font("Gothic-Regular", 18),
-	sentence: new render.Font("Gothic-Bold", big),
-	sentenceSmall: new render.Font("Gothic-Bold", 18),
-	letter: new render.Font("Gothic-Bold", big),
-	menu: new render.Font("Gothic-Bold", 24),
+	sentence,
+	sentenceSmall: row,
+	letter: sentence,
+	menu: name,
 };
 
 export const width = (s, f) => (s ? render.getTextWidth(s, f) : 0);
