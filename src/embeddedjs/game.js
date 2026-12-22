@@ -336,9 +336,10 @@ export function adoptInning(inning) {
 	return true;
 }
 
-/** Dugout Relief changed pitchers itself (on the phone). */
+/** Dugout Relief changed pitchers itself (on the phone). The same number: its
+ *  own stands over a pick made here. */
 export function adoptPitcher(number, count, softball) {
-	if (number <= pitcher.number) return false;
+	if (number < pitcher.number) return false;
 	resetPitcherPlay();
 	if (softball) {
 		const inns = softballInns(count);

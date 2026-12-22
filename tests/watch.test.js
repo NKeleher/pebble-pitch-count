@@ -616,6 +616,40 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		assert.equal(game.play.count, 3);
 		assert.equal(JSON.parse(ls.getItem("link")).changes, "");
 
+		// The same in softball, where the pick has thrown nothing: Dugout Relief's
+		// innings, and nothing left to take back.
+		const softball = { sport: "softball", bands: "" };
+		pushFromPage(onPage({ ...softball, pitcherNo: n + 5, total: 1 }));
+		await waitFor(() => game.pitcher.number === n + 5);
+		pick("7/85/0/");
+		await waitFor(() => link.waiting() === 0);
+		pushFromPage(onPage({ ...softball, pitcherNo: n + 6, uniform: "9", total: 3 }));
+		await waitFor(() => game.pitcher.name === "#9");
+		assert.equal(game.play.inningsPitched, 3);
+		assert.equal(game.takeBackPick(), false);
+
+		// Taken back after Dugout Relief had the pick: the one now in isn't offered.
+		pushFromPage(onPage({ pitcherNo: n + 7 }));
+		await waitFor(() => game.pitcher.number === n + 7);
+		pick("4/75/12/21:1");
+		await waitFor(() => link.waiting() === 0);
+		pushFromPage(onPage({ pitcherNo: n + 8, uniform: "4", total: 12, limit: 75, arms: "7/85/0/;12/85/20/" }));
+		await waitFor(() => link.arms.includes("12/"));
+		unpick();
+		assert.equal(game.pitcher.name, "#12");
+		assert.equal(link.arms, "7/85/0/");
+
+		// New game: the last one's picks and list go with it.
+		await waitFor(() => link.waiting() === 0);
+		game.newGame(false);
+		link.newGame();
+		link.changed();
+		assert.equal(link.canPick(), false);
+		await waitFor(() => link.waiting() === 0);
+		assert.equal(last().changes, undefined);
+		pushFromPage(onPage({ pitcherNo: game.pitcher.number + 1 }));
+		await waitFor(() => link.canPick());
+
 		// Four unconfirmed: the rest on the phone. One can still be taken back.
 		globalThis.watch.connected.pebblekit = false;
 		for (const no of [1, 2, 3, 5]) {

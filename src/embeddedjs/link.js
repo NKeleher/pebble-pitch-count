@@ -426,8 +426,14 @@ export const canPick = () => !!arms && changes.split(";").length < CHANGES_MAX;
 export function picked(to, was, inning) {
 	changes += `${changes && ";"}${game.pitcher.number}/${to}/${was}/${inning}`;
 	// Their count goes on here: not offered again until Dugout Relief has it.
-	arms = arms.split(";").filter((a) => !a.startsWith(`${to}/`)).join(";");
+	arms = arms.split(";").filter((a) => !a.startsWith(`${to.replace("-", "")}/`)).join(";");
 	pageSoftball = game.play.inningsPitched; // said already: not news
+}
+
+/** A new game here: the last one's picks and list go with it.
+ *  changed() sends it. */
+export function newGame() {
+	arms = changes = "";
 }
 
 /** Changes the relay doesn't have yet. */

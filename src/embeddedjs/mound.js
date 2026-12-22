@@ -548,7 +548,7 @@ export function click(type) {
 	if (type === "select") {
 		if (prompt === PROMPT.OUT) return outNoPitch();
 		if (prompt === PROMPT.INNING) { game.endFielding(); return finish(0); }
-		if (prompt === PROMPT.NEW_GAME) { game.newGame(!link.linked()); light(TINT.white); return finish(0); }
+		if (prompt === PROMPT.NEW_GAME) { game.newGame(!link.linked()); link.newGame(); light(TINT.white); return finish(0); }
 		if (prompt) {
 			const ended = prompt === PROMPT.ENDED;
 			game.resetGame(ended || !link.linked());
