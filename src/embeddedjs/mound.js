@@ -536,13 +536,14 @@ export function click(type) {
 		else if (id === ACT.HBP) pitch(PITCH.HIT_BY_PITCH);
 		else if (id === ACT.OUT) outNoPitch();
 		else if (id === ACT.MINUS) takeBack(game.minusOne(), "Count is 0");
-		else if (id === ACT.PICK) change(arm);
-		else if (id === ACT.PITCHER && link.linked()) openPicker();
-		else if (id === ACT.PITCHER) { game.newPitcher(); light(TINT.white); finish(0); }
-		else if (id === ACT.PHONE) say("Change on phone");
 		else if (id === ACT.NEW) showPrompt(PROMPT.NEW_GAME);
 		else if (id === ACT.RESET) showPrompt(PROMPT.RESET);
 		else if (id === ACT.UNLINK) link.forget();
+		else if (id === ACT.PITCHER && !link.linked()) { game.newPitcher(); light(TINT.white); finish(0); }
+		// Dugout Relief may have changed the list while it was open.
+		else if (id === ACT.PICK && link.arms.split(";").includes(arm)) change(arm);
+		else if (id !== ACT.PHONE && link.canPick()) openPicker();
+		else say("Change on phone");
 		return;
 	}
 	if (type === "select") {

@@ -236,13 +236,14 @@ async function sendLatest() {
 	const p = game.play;
 	// heard: the page's last message read, so it can tell a count made before
 	// a change on the phone (which wins) from one made after.
+	const to = id;
 	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: applied, ...(changes && { changes }) };
 	const send = request("send", "POST", `links/${id}/messages`, { op: "count", ...sent });
 	inFlight = lastReq;
 	try {
 		const posted = await send;
 		inFlight = 0;
-		if (typeof posted?.seq === "number") lastPost = Math.max(lastPost, posted.seq);
+		if (id === to) lastPost = Math.max(lastPost, posted.seq | 0);
 		if (sent.seq > acked && sent.seq <= seq) {
 			acked = sent.seq;
 			confirmed(sent.count);
@@ -357,6 +358,7 @@ async function poll() {
 				onChange();
 			}
 			const data = await request("poll", "GET", `links/${id}/messages?after=${after}&wait=${POLL_WAIT_S}`);
+			if (!id) continue; // unlinked while it waited
 			if (typeof data.latest !== "number") throw new Error("no reply"); // lost on the way
 			setState(STATE.OK); // a poll answered: the relay is there
 			const shown = code;
@@ -374,11 +376,10 @@ async function poll() {
 			const msgs = data.messages ?? [];
 			if (msgs.length) {
 				// Each says where the page stands now, so only the newest counts:
-				// an older one could bring back a game reset here.
+				// an older one could bring back a game reset here. The phone sends
+				// no other, and says on it if a game ended before it.
 				const { seq: n, body } = msgs[msgs.length - 1];
 				after = Math.max(after, n);
-				// ...but a game that ended before it still ended.
-				if (body.live === false && msgs.some((m) => m.body.ended)) body.ended = true;
 				const news = received(body, n);
 				save();
 				onChange(news);

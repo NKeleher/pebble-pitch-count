@@ -205,6 +205,23 @@ test("pkjs: sayReady keeps retrying past 3 failures and fit() never overflows 2 
 	const r2 = JSON.parse(raw2);
 	assert.equal(JSON.parse(r2.b).messages.length, 1);
 	assert.equal(JSON.parse(r2.b).messages[0].seq, 20);
+
+	// Only the newest goes to the watch, but a game that ended before it still
+	// ended, unless the next one is under way.
+	const newest = (...bodies) => {
+		listeners.appmessage({ payload: { req: JSON.stringify({ n: 3, m: "GET", u: "https://dugoutrelief.com/api/v1/watch/x" }) } });
+		FakeXHR.last.status = 200;
+		FakeXHR.last.responseText = JSON.stringify({ latest: 9, messages: bodies.map((body, i) => ({ seq: i + 1, body })) });
+		FakeXHR.last.onload();
+		const { messages } = JSON.parse(JSON.parse(sent.at(-1).res).b);
+		assert.equal(messages.length, Math.min(1, bodies.length));
+		return messages[0]?.body;
+	};
+	const arms = "123/85/100/21:1,36:2,51:3,66:4;".repeat(8).slice(0, -1);
+	assert.deepEqual(newest({ live: true, arms }, { live: false, ended: true }, { live: true, arms }, { live: false }), { live: false, ended: true });
+	assert.deepEqual(newest({ live: false, ended: true }, { live: true, total: 0 }), { live: true, total: 0 });
+	assert.deepEqual(newest({ live: false }), { live: false });
+	assert.equal(newest(), undefined);
 });
 
 test("game.js: adoptInning (forward, backward, same-inning) and softball innings adoption", () => {
@@ -520,11 +537,10 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		await settle();
 		assert.equal(game.inProgress(), false);
 		assert.equal(newsLog.filter((n) => n === link.NEWS.ENDED).length, newsBeforeReplay);
-		// The same batch with a game still open here does ask.
+		// With a game still open here, it does ask.
 		pushFromPage({ live: true, pitcherNo: pNo + 10, inning: 1, total: 5, uniform: "4", limit: 75, bands: "21:1", sport: "baseball" });
 		await waitFor(() => game.play.count === 5);
-		inbox.push({ seq: ++relaySeq, body: { live: false, pitcherNo: pNo + 10, ended: true } });
-		pushFromPage({ live: false, pitcherNo: pNo + 10 });
+		pushFromPage({ live: false, pitcherNo: pNo + 10, ended: true });
 		await waitFor(() => newsLog.at(-1) === link.NEWS.ENDED);
 
 		// 10. Picking the next pitcher from the list Dugout Relief sent.
@@ -663,6 +679,38 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		link.forget();
 		assert.equal(JSON.parse(ls.getItem("link")).changes, "");
 		globalThis.watch.connected.pebblekit = true;
+
+		// Unlinked with a count on its way and a poll waiting: what comes back is
+		// the old link's. The new one numbers its messages from 1.
+		ls.setItem("link", "{}");
+		let lateCount = null, links = 0;
+		globalThis.__onWatchReq = (req, reply) => {
+			if (req.m === "DELETE") return reply(204, null);
+			if (req.m === "POST" && req.u.endsWith("/links")) return reply(200, { id: `N${++links}`, token: "T", code: "12345678" });
+			if (req.m === "POST") lateCount = reply;
+			else if (inbox.length) reply(200, { latest: relaySeq, paired: true, messages: inbox.splice(0) });
+			else waitReply = reply;
+		};
+		if (waitReply) waitReply(404, null);
+		const linkedNow = (no) => waitFor(() => links === no && waitReply);
+		relaySeq = 0;
+		await linkedNow(1);
+		const m = game.pitcher.number + 1;
+		pushFromPage(onPage({ pitcherNo: m, total: 20 }));
+		await waitFor(() => link.linked() && game.pitcher.number === m && waitReply);
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		await waitFor(() => lateCount);
+		link.forget();
+		pushFromPage(onPage({ pitcherNo: m + 1, total: 50 }));
+		await linkedNow(2);
+		assert.equal(game.pitcher.number, m, "the old link's news changes nothing");
+		assert.equal(link.arms, "");
+		lateCount(200, { seq: 300 });
+		await settle();
+		relaySeq = 0;
+		pushFromPage(onPage({ pitcherNo: m, total: 30 }));
+		await waitFor(() => game.play.count === 30);
 
 		// Stop background polling cleanly so no ref'd timer keeps Node alive
 		globalThis.watch.connected.pebblekit = false;
