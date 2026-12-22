@@ -229,24 +229,27 @@ function drawMound() {
 			}
 		}
 	}
-	text(line, F.of, ww && link.state === link.STATE.OFFLINE ? C.warn : C.muted, L.of.x, L.of.y, L.of.w, "center");
+	if (!prompt || !L.prompt) text(line, F.of, ww && link.state === link.STATE.OFFLINE ? C.warn : C.muted, L.of.x, L.of.y, L.of.w, "center");
 
 	// The sentence: what comes next, in Warning or Error when it matters.
-	const s = L.sentence, lh = s.h >> 1;
-	let sf = L.fSentence;
-	if (width(a, sf) > s.w || width(b, sf) > s.w) sf = F.sentenceSmall;
-	if (width(a, sf) > s.w || width(b, sf) > s.w) [a, b] = sentence(true); // still too wide: the shorter wording...
-	while (width(a, sf) > s.w && a.includes(" ")) {
-		// ...then carry words down a line.
-		const sp = a.lastIndexOf(" ");
-		const moved = b ? `${a.slice(sp + 1)} ${b}` : a.slice(sp + 1);
-		if (width(moved, sf) > s.w) break;
-		b = moved;
-		a = a.slice(0, sp);
+	const s = L.sentence;
+	if (!prompt && !notice) {
+		const lh = s.h >> 1;
+		let sf = L.fSentence;
+		if (width(a, sf) > s.w || width(b, sf) > s.w) sf = F.sentenceSmall;
+		if (width(a, sf) > s.w || width(b, sf) > s.w) [a, b] = sentence(true); // still too wide: the shorter wording...
+		while (width(a, sf) > s.w && a.includes(" ")) {
+			// ...then carry words down a line.
+			const sp = a.lastIndexOf(" ");
+			const moved = b ? `${a.slice(sp + 1)} ${b}` : a.slice(sp + 1);
+			if (width(moved, sf) > s.w) break;
+			b = moved;
+			a = a.slice(0, sp);
+		}
+		const sc = tone === C.fill ? C.ink : tone;
+		text(a, sf, sc, s.x, b ? s.y : s.y + (lh >> 1) - 2, s.w, "center");
+		text(b, sf, sc, s.x, s.y + lh - 2, s.w, "center");
 	}
-	const sc = tone === C.fill ? C.ink : tone;
-	text(a, sf, sc, s.x, b ? s.y : s.y + (lh >> 1) - 2, s.w, "center");
-	text(b, sf, sc, s.x, s.y + lh - 2, s.w, "center");
 
 	// Balls-strikes, then three out dots, filled or outlined; the inning at
 	// the right (on Round 2 it's with the status).

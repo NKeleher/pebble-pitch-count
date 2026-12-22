@@ -1,0 +1,106 @@
+name: Publish to Pebble Appstore
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: Release notes for this version
+        required: true
+        type: string
+      publish_immediately:
+        description: Publish release immediately (uncheck to upload as draft)
+        required: false
+        default: true
+        type: boolean
+      replace_screenshots:
+        description: Replace existing appstore screenshots (existing app only)
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install Node dependencies and run checks
+        run: |
+          npm ci
+          npm test
+          npm run knip
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Install Pebble tool and SDK
+        run: |
+          uv tool install pebble-tool --python 3.13
+          export PATH="$HOME/.local/bin:$PATH"
+          pebble sdk install latest
+
+      - name: Verify project before publish
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          pebble doctor
+
+      - name: Publish to Pebble Appstore
+        env:
+          PEBBLE_FIREBASE_ID_TOKEN: ${{ secrets.PEBBLE_FIREBASE_ID_TOKEN }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+          PUBLISH_IMMEDIATELY: ${{ inputs.publish_immediately }}
+          REPLACE_SCREENSHOTS: ${{ inputs.replace_screenshots }}
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          DESCRIPTION="$(uv run python -c '
+          import re
+          from pathlib import Path
+          text = Path("store/LISTING.md").read_text(encoding="utf-8")
+          m = re.search(r"<!-- description:start -->\s*(.*?)\s*<!-- description:end -->", text, re.S)
+          assert m, "Missing description markers in store/LISTING.md"
+          desc = m.group(1).strip()
+          assert len(desc) <= 1600, f"Description exceeds 1600 chars: {len(desc)}"
+          print(desc)
+          ')"
+
+          ARGS=(
+            --non-interactive
+            --no-gif-all-platforms
+            --name "Dugout Relief"
+            --description "$DESCRIPTION"
+            --source "https://github.com/NKeleher/pebble-pitch-count"
+            --category tools
+            --icon-small store/icon-80.png
+            --icon-large store/icon-144.png
+            --release-notes "$RELEASE_NOTES"
+            --screenshots
+              screenshots/emery_1-count.png
+              screenshots/emery_2-finish-batter.png
+              screenshots/emery_3-out.png
+              screenshots/emery_4-limit.png
+              screenshots/emery_5-softball.png
+              screenshots/gabbro_1-count.png
+              screenshots/gabbro_2-finish-batter.png
+              screenshots/gabbro_3-out.png
+              screenshots/gabbro_4-limit.png
+              screenshots/gabbro_5-softball.png
+          )
+          if [ "$PUBLISH_IMMEDIATELY" = "true" ]; then
+            ARGS+=(--is-published)
+          fi
+          if [ "$REPLACE_SCREENSHOTS" = "true" ]; then
+            ARGS+=(--replace-screenshots)
+          fi
+
+          pebble publish "${ARGS[@]}"
