@@ -62,10 +62,11 @@ subscription, and no player names crossing the link.
   ball-strike, out, and inning counter with undo history and manual pitcher or
   game resets.
 - **Web companion boundary:** Lineup fairness checks, defensive rotations,
-  Bullpen selection, and season stats live in the Dugout Relief web app. When
-  linked, pitching changes are made on the phone (`Change pitcher on phone` in
-  the watch menu) so the web app can guide who can pitch next and push the new
-  pitcher's limit and rest bands straight to the watch.
+  the full Bullpen, and season stats live in the Dugout Relief web app. When
+  linked, it tells the watch who can come in (up to 8, best first, by uniform
+  number) with each one's limit and rest bands. `New pitcher` lists them; a pick
+  counts at once, with or without signal, and Dugout Relief makes the same
+  change when it's next open. Anyone else comes in on the phone.
 - **Privacy on the link:** No child names, rosters, or accounts cross the watch
   relay. Only anonymous game-day state passes: uniform number (such as `#12`),
   pitch count, current batter's starting pitch, inning, sport, daily limit, and
@@ -88,8 +89,10 @@ subscription, and no player names crossing the link.
     toggle; disabled while batting or in Menu): tap aligned with `B`, `S`, or
     `F` counts that pitch; horizontal swipe across glass records `In play`.
 - **Menu actions:** `We're batting` / `Take the field`, `Hit by pitch`,
-  `Out, no pitch`, `Take off 1 pitch`, `New pitcher` (unlinked) or
-  `Change pitcher on phone` (linked), `New game`, and `Unlink phone` (linked).
+  `Out, no pitch`, `Take off 1 pitch`, `New pitcher` (linked, a list
+  of who can come in; `Change pitcher on phone` until Dugout Relief has sent
+  one), `New game` or `Reset game`, and `Unlink phone` (linked). Undo right
+  after a pick brings the last pitcher back.
 - **Rules & game tracking:** Baseball pitch counts with Little League
   finish-the-batter rest threshold (`Finish the batter / Still X rest day(s)`),
   3-strike strikeouts, 4-ball walks, 2-strike foul cap, 3-out inning prompt
@@ -120,8 +123,8 @@ subscription, and no player names crossing the link.
   `rest days`, `No signal`, `Up to date`). Never calls the watch relay "sync"
   (in Dugout Relief, "online sync" refers exclusively to the encrypted
   multi-device account feature); calls it the **link**.
-- **Deliberate non-goals:** No lineup editing, no roster management, no bullpen
-  picking on the watch when linked, no season statistics, no live play-by-play
+- **Deliberate non-goals:** No lineup editing, no roster management, no
+  judging who should pitch (Dugout Relief says who can), no season statistics, no live play-by-play
   scorekeeping, no parent messaging, and no account sign-in on the watch.
 
 ## Brand Commitments
@@ -169,7 +172,7 @@ subscription, and no player names crossing the link.
    haptics, and in backlight tint.
 3. **One Brand, Right Surface:** Carries Dugout Relief's calm voice, scoreboard
    identity, and honest design while staying strictly focused on live counting;
-   lineups, bullpen choices, and season stats stay on the web app.
+   lineups, the Bullpen, and season stats stay on the web app.
 4. **Local-First & Resilient:** Works standalone with no signal, persists every
    change immediately, queues updates safely across drops, and never transmits
    player names over the link.

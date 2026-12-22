@@ -8,6 +8,9 @@
 //
 // A port of the C app's game.c, function for function. No screen, no clock
 // but Date.now(), no storage but localStorage: Node can run it in tests.
+//
+// Read arrays by index, not `const [a, b] =` or `for...of`: on the watch
+// those compile to the whole iterator protocol, and code is kept in memory.
 
 export const PITCH = { BALL: 0, STRIKE: 1, FOUL: 2, IN_PLAY: 3, HIT_BY_PITCH: 4 };
 
@@ -58,6 +61,7 @@ const KEY = "game";
 
 export let play = unpack();
 let undoStack = [];
+let before = null; // the game before a pick, until the new pitcher throws
 // What Dugout Relief says about the pitcher. limit 0: not heard yet.
 export const pitcher = { name: "", limit: 0, bands: [], sport: SPORT.BASEBALL, number: 0 };
 let bandsRaw = "";
@@ -93,9 +97,14 @@ export function load() {
 	play = unpack(saved.p);
 	undoStack = Array.isArray(saved.u) ? saved.u.slice(-UNDO_MAX).map(unpack) : [];
 	changedAt = saved.t || 0;
-	const [name, limit, bands, sport, number] = Array.isArray(saved.r) ? saved.r : [];
-	pitcher.number = number | 0;
-	setPitcher(typeof name === "string" ? name : "", limit | 0, typeof bands === "string" ? bands : "", sport | 0, false);
+	const r = Array.isArray(saved.r) ? saved.r : [];
+	pitcher.number = r[4] | 0;
+	setPitcher(typeof r[0] === "string" ? r[0] : "", r[1] | 0, typeof r[2] === "string" ? r[2] : "", r[3] | 0, false);
+}
+
+function dropHistory() {
+	undoStack = [];
+	before = null;
 }
 
 function pushUndo() {
@@ -113,6 +122,7 @@ function endBatter() {
 export function pitch(type) {
 	if (play.batting) return 0;
 	pushUndo();
+	before = null;
 	play.fieldedYet = 1;
 	if (play.count < COUNT_MAX) play.count++;
 	if (!play.batterOpen) {
@@ -197,7 +207,7 @@ function resetPitcherPlay() {
 	play.batterOpen = 0;
 	play.inningsPitched = 0;
 	play.pitchedThisInning = 0;
-	undoStack = [];
+	dropHistory();
 }
 
 /** Also drops the undo history. The batter's balls and strikes carry over. */
@@ -208,33 +218,58 @@ export function newPitcher() {
 	write(1);
 }
 
-export function newGame(clearLimits) {
-	play = unpack();
-	undoStack = [];
+function bringIn(name, limit, bands) {
 	pitcher.number++;
+	setPitcher(name, limit, bands, pitcher.sport, false);
+	write(1);
+}
+
+/** Bring in a pitcher Dugout Relief said can come in: "7/85/0/21:1,36:2". */
+export function pickPitcher(arm) {
+	const a = arm.split("/");
+	const was = [play, undoStack, pitcher.name, pitcher.limit, bandsRaw];
+	play = { ...play };
+	resetPitcherPlay();
+	before = was;
+	play[pitcher.sport === SPORT.SOFTBALL ? "inningsPitched" : "count"] = +a[2];
+	bringIn(`#${a[0]}`, +a[1], a[3]);
+}
+
+/** Take a pick back, before a pitch. A change of its own to Dugout Relief,
+ *  which may already have the pick: so the number goes up again. */
+export function takeBackPick() {
+	if (!before || undoStack.length) return false;
+	const was = before;
+	before = null;
+	play = was[0];
+	undoStack = was[1];
+	bringIn(was[2], was[3], was[4]);
+	return true;
+}
+
+/** The last inning this pitcher threw in; 0 for none. */
+export function lastInning() {
+	if (before) return 0;
+	return play.pitchedThisInning ? play.inning : play.count ? play.inning - 1 : 0;
+}
+
+function clear(number, clearLimits) {
+	play = unpack();
+	dropHistory();
+	pitcher.number = number;
 	pitcher.name = "";
-	if (clearLimits) {
-		pitcher.limit = 0;
-		pitcher.bands = [];
-		pitcher.sport = SPORT.BASEBALL;
-		bandsRaw = "";
-	}
+	if (clearLimits) setPitcher("", 0, "", SPORT.BASEBALL, false);
+}
+
+export function newGame(clearLimits) {
+	clear(pitcher.number + 1, clearLimits);
 	write(1);
 }
 
 /** Throw away the watch's saved game without sending anything to Dugout Relief. */
 export function resetGame(clearLimits) {
-	play = unpack();
-	undoStack = [];
+	clear(0, clearLimits);
 	changedAt = 0;
-	pitcher.number = 0;
-	pitcher.name = "";
-	if (clearLimits) {
-		pitcher.limit = 0;
-		pitcher.bands = [];
-		pitcher.sport = SPORT.BASEBALL;
-		bandsRaw = "";
-	}
 	write(0);
 }
 
@@ -266,7 +301,7 @@ export function adoptCount(count) {
 		play.inningsPitched = inns;
 		play.fieldedYet = nextFielded;
 		play.pitchedThisInning = nextPitched;
-		if (changed) undoStack = [];
+		if (changed) dropHistory();
 		write(changed ? 1 : 0);
 		return changed;
 	}
@@ -281,7 +316,7 @@ export function adoptCount(count) {
 	play.count = count;
 	if (count > 0) play.fieldedYet = 1;
 	if (play.batterFirst > play.count) play.batterFirst = play.count;
-	undoStack = [];
+	dropHistory();
 	write(1);
 	return true;
 }
@@ -296,7 +331,7 @@ export function adoptInning(inning) {
 	play.batting = 0;
 	play.pitchedThisInning = 0;
 	endBatter();
-	undoStack = [];
+	dropHistory();
 	write(1);
 	return true;
 }
@@ -332,11 +367,11 @@ export function setPitcher(name, limit, bands, sport, persist = true) {
 		changed = true;
 		const parsed = [];
 		if (bands) {
-			for (const part of bands.split(",")) {
+			bands.split(",").forEach((part) => {
 				const sep = part.indexOf(":");
 				const pitch = Number.parseInt(sep < 0 ? part : part.slice(0, sep), 10) || 0;
 				if (pitch > 0) parsed.push({ pitch, days: sep < 0 ? 0 : Number.parseInt(part.slice(sep + 1), 10) || 0 });
-			}
+			});
 			parsed.sort((a, b) => a.pitch - b.pitch);
 		}
 		pitcher.bands = parsed;
@@ -347,21 +382,24 @@ export function setPitcher(name, limit, bands, sport, persist = true) {
 /** Rest days a count would mean (pitch-count leagues). */
 export function restDays(pitches) {
 	let days = 0;
-	for (const b of pitcher.bands) if (pitches >= b.pitch) days = b.days;
+	pitcher.bands.forEach((b) => {
+		if (pitches >= b.pitch) days = b.days;
+	});
 	return days;
 }
 
 /** The next band above `count`, or null when none is left. */
 export function nextBand(count) {
-	for (const b of pitcher.bands) if (b.pitch > count) return b;
-	return null;
+	return pitcher.bands.find((b) => b.pitch > count) ?? null;
 }
 
 /** The highest band the current batter has crossed since their first pitch, or 0. */
 export function bandCrossedMidBatter() {
 	if (!play.batterOpen) return 0;
 	let crossed = 0;
-	for (const b of pitcher.bands) if (play.batterFirst < b.pitch && b.pitch <= play.count) crossed = b.pitch;
+	pitcher.bands.forEach((b) => {
+		if (play.batterFirst < b.pitch && b.pitch <= play.count) crossed = b.pitch;
+	});
 	return crossed;
 }
 

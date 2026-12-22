@@ -275,7 +275,8 @@ characters `0`–`9` only)\
   three physical button letters (`B`, `S`, `F`).
 - **Name** (`F.name`, Gothic-Bold, 24px): Pitcher identifier (`#12`, `Pitcher`,
   `New pitcher`).
-- **Menu** (`F.menu`, Gothic-Bold, 24px): Full-screen menu item labels.
+- **Menu** (`F.menu`, Gothic-Bold, 24px): Full-screen menu item labels, and the
+  `New pitcher` list (`#7 · 85 left`, `#7 · 6 innings`, `Others on phone`).
 - **Row / Sentence Small** (`F.row` & `F.sentenceSmall`, Gothic-Bold, 18px):
   Balls-strikes (`0-0`), inning (`Inning 1`), touch flash pills (`Ball`,
   `Strike`, `Foul`, `In play`), notice toast text, and fallback size when a
@@ -492,7 +493,8 @@ top of the sentence area:
   an in-progress game has sat idle for more than 6 hours.
 - **Notice toast:** Single-line 30px card shown for 2000 ms for confirmations
   and remote changes (`Not counted`, `Nothing to undo`, `Count is 0`,
-  `Change on phone`, `New pitcher`, `Inning N`, `Count from Dugout`).
+  `Change on phone`, `New pitcher`, `#7 pitching`, `Back to #12`, `Inning N`,
+  `Count from Dugout`).
 
 ### Touch Flash Pill
 
@@ -582,8 +584,8 @@ minutes idle (`IDLE_LIGHT_MS`).
   `BigShoulders-100` restricted to `0`–`9` to stay within Pebble RAM limits.
 - **Don't** transmit or render full player names over the watch link; use the
   pitcher's uniform number (`#12`) or generic fallback (`Pitcher`).
-- **Don't** call the watch relay "sync", or promise lineup editing, bullpen
-  picking (when linked), or season stats on the wrist.
+- **Don't** call the watch relay "sync", or promise lineup editing or
+  season stats on the wrist.
 - **Don't** leave prompts or backlight awake indefinitely: `Out?` drains after
   2.5 s, notices clear after 2 s, limit repeat stops on any input, and idle
   backlight releases after 15 minutes.

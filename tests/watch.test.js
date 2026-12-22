@@ -306,11 +306,14 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		haptics: new URL("../src/embeddedjs/haptics.js", import.meta.url).href,
 	};
 	let phoneHooks = null;
+	let reconnected = null;
 	const sentReqs = [];
 	globalThis.trace = () => {};
 	globalThis.watch = {
 		connected: { pebblekit: true },
-		addEventListener() {},
+		addEventListener(name, fn) {
+			if (name === "connected") reconnected = fn;
+		},
 	};
 	globalThis.__mockPebbleMessage = class FakeMessage {
 		constructor(opts) {
@@ -523,6 +526,109 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		inbox.push({ seq: ++relaySeq, body: { live: false, pitcherNo: pNo + 10, ended: true } });
 		pushFromPage({ live: false, pitcherNo: pNo + 10 });
 		await waitFor(() => newsLog.at(-1) === link.NEWS.ENDED);
+
+		// 10. Picking the next pitcher from the list Dugout Relief sent.
+		const pick = (arm) => {
+			const was = game.play.count, inning = game.lastInning();
+			game.pickPitcher(arm);
+			link.picked(game.pitcher.name.slice(1), was, inning);
+			link.changed();
+		};
+		const unpick = () => {
+			const was = game.play.count;
+			assert.equal(game.takeBackPick(), true);
+			link.picked(`-${game.pitcher.name.slice(1)}`, was, 0);
+			link.changed();
+		};
+		const last = () => postedToRelay.at(-1).body;
+		const ARMS = "7/85/0/21:1,36:2;4/75/12/21:1";
+		const n = game.pitcher.number + 5;
+		const onPage = (over) => ({ live: true, pitcherNo: n, inning: 2, total: 20, uniform: "12", limit: 85, bands: "21:1", sport: "baseball", arms: ARMS, ...over });
+		pushFromPage(onPage());
+		await waitFor(() => game.pitcher.number === n && link.canPick());
+		// An older page that doesn't say who can come in: no picking.
+		pushFromPage(onPage({ arms: undefined }));
+		await waitFor(() => !link.canPick());
+		pushFromPage(onPage());
+		await waitFor(() => link.canPick());
+
+		game.pitch(game.PITCH.STRIKE);
+		link.changed();
+		await waitFor(() => link.waiting() === 0);
+		// With no signal: it takes effect here, and goes when the phone is back.
+		globalThis.watch.connected.pebblekit = false;
+		pick("4/75/12/21:1");
+		assert.deepEqual([game.pitcher.name, game.pitcher.limit, game.play.count, game.pitcher.number], ["#4", 75, 12, n + 1]);
+		assert.equal(game.play.strikes, 1, "the batter's count carries over");
+		assert.equal(link.arms, "7/85/0/21:1,36:2", "not offered again");
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		const saved = JSON.parse(ls.getItem("link"));
+		assert.equal(saved.changes, `${n + 1}/4/21/2`, "a restart keeps it");
+		assert.equal(saved.arms, link.arms);
+		globalThis.watch.connected.pebblekit = true;
+		reconnected();
+		await waitFor(() => link.waiting() === 0);
+		assert.deepEqual([last().pitcherNo, last().count, last().changes], [n + 1, 13, `${n + 1}/4/21/2`]);
+
+		// Said with every count until Dugout Relief has it, and an older
+		// message about the pitcher before changes nothing here.
+		const heardBefore = last().heard;
+		pushFromPage(onPage({ total: 22 }));
+		await settle();
+		assert.equal(game.pitcher.name, "#4");
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		await waitFor(() => link.waiting() === 0);
+		assert.equal(last().changes, `${n + 1}/4/21/2`);
+		assert.equal(last().heard, heardBefore, "a tap for the pitcher before isn't heard, so it stands there");
+		const quiet = newsLog.length;
+		pushFromPage(onPage({ pitcherNo: n + 1, uniform: "4", total: 14, limit: 75, arms: "7/85/0/21:1,36:2" }));
+		await settle();
+		assert.ok(newsLog.slice(quiet).every((x) => !x), "its own pick isn't news");
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		await waitFor(() => link.waiting() === 0);
+		assert.equal(last().changes, undefined, "confirmed: not said again");
+
+		// Taken back before a pitch: the pitcher before, with their undo.
+		pick("7/85/0/21:1,36:2");
+		game.out();
+		assert.equal(game.takeBackPick(), false, "the out is undone first");
+		game.undo();
+		unpick();
+		assert.deepEqual([game.pitcher.name, game.play.count, game.pitcher.number], ["#4", 15, n + 3]);
+		await waitFor(() => link.waiting() === 0);
+		assert.equal(last().changes, `${n + 2}/7/15/2;${n + 3}/-4/0/0`);
+		assert.equal(game.undo(), true);
+		link.changed();
+		// Not after a pitch.
+		pick("7/85/0/21:1,36:2");
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		assert.equal(game.takeBackPick(), false);
+
+		// Both changed at once, to different players: Dugout Relief's stands.
+		await waitFor(() => link.waiting() === 0);
+		pushFromPage(onPage({ pitcherNo: n + 4, uniform: "9", total: 3 }));
+		await waitFor(() => game.pitcher.name === "#9");
+		assert.equal(newsLog.at(-1), link.NEWS.PITCHER);
+		assert.equal(game.play.count, 3);
+		assert.equal(JSON.parse(ls.getItem("link")).changes, "");
+
+		// Four unconfirmed: the rest on the phone. One can still be taken back.
+		globalThis.watch.connected.pebblekit = false;
+		for (const no of [1, 2, 3, 5]) {
+			assert.equal(link.canPick(), true);
+			pick(`${no}/85/0/`);
+		}
+		assert.equal(link.canPick(), false);
+		unpick();
+		assert.equal(JSON.parse(ls.getItem("link")).changes.split(";").length, 5);
+		// Unlinking drops them.
+		link.forget();
+		assert.equal(JSON.parse(ls.getItem("link")).changes, "");
+		globalThis.watch.connected.pebblekit = true;
 
 		// Stop background polling cleanly so no ref'd timer keeps Node alive
 		globalThis.watch.connected.pebblekit = false;

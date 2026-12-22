@@ -67,11 +67,11 @@ Relief web app current—without pulling out a phone.
 lineups, guards arm health, and shows a season you can read from the scorebook
 you already keep (working alongside GameChanger rather than replacing it). The
 watch app owns one slice of that job—counting live pitches and protecting the
-pitcher's arm—while leaving lineups, Bullpen decisions, and season stats on
+pitcher's arm—while leaving lineups, the full Bullpen, and season stats on
 the phone or laptop where a larger screen belongs.
 
 **What the watch app does not build:** lineup editing, roster management,
-bullpen picking when linked, season stats, live play-by-play scorekeeping,
+season stats, live play-by-play scorekeeping,
 parent messaging, player ratings, accounts, or engagement clutter (no badges,
 streaks, or feeds).
 
@@ -231,7 +231,7 @@ to override the coach.
 | Ball in play   | "Record defensive out?"             | "Out? Press S / Safe? Next pitch"          |
 | Three outs     | "Half-inning complete"              | "Three outs / Press S to bat"              |
 | Offline queue  | "Sync error: 3 pending events"      | "3 waiting, last sent 4m ago"              |
-| Pitcher swap   | "Action disabled in connected mode" | "Change pitcher on phone"                  |
+| Pitcher swap   | "Substitution confirmed"            | "#7 pitching"                              |
 
 **Do:** active voice, short words, plain numbers, sentence case, name the exact
 button (`Press S`), show what happens if you do nothing (`Safe? Next pitch`).
@@ -328,7 +328,7 @@ Use exact in-app names.
 | Menu                    | Long-press Down                 | Game-state and link actions on Relief Green       | Built  |
 | App Glance              | Pebble launcher subtitle        | Live count (`#12: 18 of 85`) without opening app  | Built  |
 | Dugout Relief Settings  | Web app (referenced on watch)   | Where the coach enters the 8-digit watch code     | Built  |
-| Dugout (Pitching view)  | Web app companion surface       | Receives watch counts; controls pitching changes  | Built  |
+| Dugout (Pitching view)  | Web app companion surface       | Receives watch counts; says who can come in       | Built  |
 
 ## 9. Personality: The Reliable Coach
 

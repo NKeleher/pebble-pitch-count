@@ -47,6 +47,8 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
   loaded. Keep modules lean, avoid extra abstractions or dependencies, cache
   per-pitcher geometry (such as trig notch endpoints in `shape-round.js`), and
   keep `BigShoulders-100` restricted to digits `0`–`9`.
+  Read arrays by index, not `const [a, b] =` or `for...of`: those compile to
+  the whole iterator protocol.
 - **Flash `localStorage` (8 KB file):** `game.js` packs game state and up to 12
   undo snapshots as compact numeric arrays under key `"game"`. Bump `VERSION`
   if `PLAY_KEYS` or saved schema changes. Preserve the quota-error fallback
