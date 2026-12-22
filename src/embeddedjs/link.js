@@ -33,7 +33,7 @@ const POLL_WAIT_S = 25;
 let seq = 0;
 let acked = 0;
 export let state = STATE.WAITING;
-let inFlight = false;
+let inFlight = 0; // the send on its way: its request number
 let retryMs = RETRY_FIRST_MS;
 let retryTimer = null;
 export let appCount = 0; // the count Dugout Relief last confirmed...
@@ -225,10 +225,11 @@ async function sendLatest() {
 	// heard: the page's last message read, so it can tell a count made before
 	// a change on the phone (which wins) from one made after.
 	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: applied };
-	inFlight = true;
+	const send = request("send", "POST", `links/${id}/messages`, { op: "count", ...sent });
+	inFlight = lastReq;
 	try {
-		const posted = await request("send", "POST", `links/${id}/messages`, { op: "count", ...sent });
-		inFlight = false;
+		const posted = await send;
+		inFlight = 0;
 		if (typeof posted?.seq === "number") lastPost = Math.max(lastPost, posted.seq);
 		if (sent.seq > acked && sent.seq <= seq) {
 			acked = sent.seq;
@@ -239,7 +240,8 @@ async function sendLatest() {
 		onChange();
 		sendLatest(); // anything newer that came while this was on its way
 	} catch (e) {
-		inFlight = false;
+		inFlight = 0;
+		if (sent.seq <= acked) return sendLatest(); // discarded: only what came since
 		trace(`send ${sent.seq} failed: ${e}\n`);
 		if (gone(e)) return unlink();
 		setState(STATE.OFFLINE);
@@ -352,14 +354,14 @@ async function poll() {
 				continue;
 			}
 			const msgs = data.messages ?? [];
-			let news = NEWS.NONE;
-			for (const m of msgs) {
-				after = Math.max(after, m.seq);
-				const n = received(m.body ?? {}, m.seq);
-				// A newer live game in the same poll clears an earlier ended notice.
-				news = live && news === NEWS.ENDED ? n : Math.max(news, n);
-			}
 			if (msgs.length) {
+				// Each says where the page stands now, so only the newest counts:
+				// an older one could bring back a game reset here.
+				const { seq: n, body } = msgs[msgs.length - 1];
+				after = Math.max(after, n);
+				// ...but a game that ended before it still ended.
+				if (body.live === false && msgs.some((m) => m.body.ended)) body.ended = true;
+				const news = received(body, n);
 				save();
 				onChange(news);
 			}
@@ -401,7 +403,8 @@ export function changed() {
 /** Changes the relay doesn't have yet. */
 export const waiting = () => seq - acked;
 
-/** Drop unsent changes without telling the relay. Caller redraws.
+/** Drop unsent changes without telling the relay. Caller redraws. False when
+ *  one had already left for the phone: that can't be called back.
  *  rewind=true (Reset game): also zero cursors so the next poll catches up fresh.
  *  rewind=false (Game ended confirmed): keep after/pageEnded so it won't re-prompt. */
 export function discard(rewind = true) {
@@ -411,12 +414,20 @@ export function discard(rewind = true) {
 	}
 	retryMs = RETRY_FIRST_MS;
 	acked = seq;
+	// A send still waiting for the phone is taken back too.
+	const i = outbox.findIndex((r) => r.n === inFlight);
+	const left = inFlight && i < 0;
+	if (i >= 0) {
+		outbox.splice(i, 1);
+		replies.get(inFlight)?.({ s: 0 });
+	}
 	appCount = appTime = 0;
 	if (rewind) {
 		after = lastPost = applied = pageInning = pageEnded = 0;
 		pageSoftball = -1;
 	}
 	save();
+	return !left;
 }
 
 /** The menu's Unlink: here at once, and on the relay when it can be reached. */

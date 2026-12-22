@@ -478,6 +478,52 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		await waitFor(() => link.live === true && game.pitcher.number === pNo + 3);
 		assert.equal(newsLog.at(-1), link.NEWS.PITCHER);
 
+		// 8. Reset takes back a send still waiting for the phone...
+		const settle = () => new Promise((r) => origSetTimeout(r, 40));
+		await settle();
+		const postsBeforeQueued = postedToRelay.length;
+		phoneHooks.onSuspend();
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		game.resetGame(false);
+		assert.equal(link.discard(true), true);
+		phoneHooks.onWritable();
+		await settle();
+		assert.equal(postedToRelay.length, postsBeforeQueued);
+		// ...without showing No signal, and the next pitch still goes.
+		assert.equal(link.state, link.STATE.OK);
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		await waitFor(() => postedToRelay.length === postsBeforeQueued + 1 && link.waiting() === 0);
+		assert.equal(postedToRelay.at(-1).body.count, 1);
+		// One that already left can't be taken back, and discard says so.
+		const answer = globalThis.__onWatchReq;
+		let late = null;
+		globalThis.__onWatchReq = (req, reply) => (req.m === "POST" ? (late = reply) : answer(req, reply));
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		game.resetGame(false);
+		assert.equal(link.discard(true), false);
+		globalThis.__onWatchReq = answer;
+		late(200, { seq: ++relaySeq });
+		await settle();
+
+		// 9. Old messages replayed after a reset don't bring the game back.
+		const newsBeforeReplay = newsLog.filter((n) => n === link.NEWS.ENDED).length;
+		inbox.push({ seq: ++relaySeq, body: { live: true, pitcherNo: pNo + 9, inning: 4, total: 31, uniform: "4", limit: 75, bands: "21:1", sport: "baseball" } });
+		inbox.push({ seq: ++relaySeq, body: { live: false, pitcherNo: pNo + 9, ended: true } });
+		pushFromPage({ live: false, pitcherNo: pNo + 9 });
+		await waitFor(() => link.live === false);
+		await settle();
+		assert.equal(game.inProgress(), false);
+		assert.equal(newsLog.filter((n) => n === link.NEWS.ENDED).length, newsBeforeReplay);
+		// The same batch with a game still open here does ask.
+		pushFromPage({ live: true, pitcherNo: pNo + 10, inning: 1, total: 5, uniform: "4", limit: 75, bands: "21:1", sport: "baseball" });
+		await waitFor(() => game.play.count === 5);
+		inbox.push({ seq: ++relaySeq, body: { live: false, pitcherNo: pNo + 10, ended: true } });
+		pushFromPage({ live: false, pitcherNo: pNo + 10 });
+		await waitFor(() => newsLog.at(-1) === link.NEWS.ENDED);
+
 		// Stop background polling cleanly so no ref'd timer keeps Node alive
 		globalThis.watch.connected.pebblekit = false;
 		if (waitReply) waitReply(404, null);

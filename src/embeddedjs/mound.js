@@ -519,13 +519,13 @@ export function click(type) {
 		if (prompt === PROMPT.NEW_GAME) { game.newGame(!link.linked()); light(TINT.white); return finish(0); }
 		if (prompt === PROMPT.RESET) {
 			game.resetGame(!link.linked());
-			link.discard(true);
+			const unsent = link.discard(true);
 			light(TINT.white);
 			haptics.buzz(haptics.PAT.UNDO);
 			prompt = PROMPT.NONE;
 			later("prompt", 0);
 			glance();
-			return say("Nothing sent");
+			return say(unsent ? "Nothing sent" : "Game reset");
 		}
 		if (prompt === PROMPT.ENDED) {
 			game.resetGame(true);
@@ -633,6 +633,7 @@ export function refresh(news) {
 	wake();
 	haptics.acknowledge();
 	if (news === link.NEWS.ENDED) {
+		menu = null; // it would hide the prompt, which is asked once
 		light(TINT.white);
 		haptics.buzz(haptics.PAT.BAND);
 		return showPrompt(PROMPT.ENDED);
