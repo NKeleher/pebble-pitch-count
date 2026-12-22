@@ -53,3 +53,8 @@ export function text(s, f, color, x, top, w, align) {
 	// Poco's y is where the capitals start; the box top is that less the cap offset.
 	render.drawText(line, f, color, lx, top + (f.height - f.ascent - 2));
 }
+
+// Up (z 0) or down, centred on x, y.
+export function arrow(x, y, z, color) {
+	for (let i = 0; i < 8; i++) render.fillRectangle(color, x - i, y + (z ? 4 - i : i - 4), i * 2 + 1, 1);
+}

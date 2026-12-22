@@ -66,11 +66,14 @@ subscription, and no player names crossing the link.
   linked, it tells the watch who can come in (up to 8, best first, by uniform
   number) with each one's limit and rest bands. `New pitcher` lists them; a pick
   counts at once, with or without signal, and Dugout Relief makes the same
-  change when it's next open. Anyone else comes in on the phone.
+  change when it's next open. Anyone else comes in on the phone. It also sends
+  the batting order, by uniform number, and whether the team bats first. Who's
+  up is the watch's own: it's never sent back.
 - **Privacy on the link:** No child names, rosters, or accounts cross the watch
   relay. Only anonymous game-day state passes: uniform number (such as `#12`),
-  pitch count, current batter's starting pitch, inning, sport, daily limit, and
-  rest-band thresholds.
+  pitch count, current batter's starting pitch, inning, sport, daily limit,
+  rest-band thresholds, who can come in, and the batting order, all by uniform
+  number.
 
 ## Capabilities and Constraints
 
@@ -79,6 +82,10 @@ subscription, and no player names crossing the link.
   `Not linked`, `No signal`, or `Quiet Time`), a 100px pitch or innings count,
   limit readout (`of 85` or `of 6 innings`), limit gauge with rest-band notches,
   one plain next-step sentence, and a balls-strikes-outs-inning row.
+- **At bat (linked):** While the team bats, the same screen shows the batter's
+  number (`Batter 3` with no number), who's on deck and in the hole. Up and
+  Down go back and on through the order. `Take the field` moves on by one, so
+  the next batter leads off. An away game opens here.
 - **Buttons-first controls (optional touch):**
   - Short press: Up = Ball (`B`), Select = Strike (`S`, or confirm active prompt
     / `Take the field` while batting), Down = Foul (`F`), Back = answer "not

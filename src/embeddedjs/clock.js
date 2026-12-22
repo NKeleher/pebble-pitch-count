@@ -1,0 +1,47 @@
+// All the app's timers, on one system timer. Use these, never setTimeout.
+//
+// On SDK 4.44, setting or clearing a timer while any timer is overdue leaves an
+// extra system timer behind for good: ours, or the engine's own, every 100 ms.
+// A slow draw or save is enough, and so is setTimeout in a timer's callback.
+// The extras go off together, and at 32 the system closes the app, mid-game:
+// with setTimeout, Round 2's emulator got there in 33 to 44 pitches. So: one
+// timer, made once, repeating (never overdue while it runs), and moved as
+// seldom as possible. The engine's can still leave one now and then.
+import Time from "time";
+import Timer from "timer";
+
+const HOUR = 3600000;
+let list = [], timer = null, timerAt = 0, busy = false;
+
+// Milliseconds from now; ticks wrap, so | 0.
+const until = (at) => (at - Time.ticks) | 0;
+
+function arm() {
+	let ms = HOUR;
+	for (const t of list) ms = Math.min(ms, until(t.at));
+	ms = Math.max(ms, 5);
+	timerAt = Time.ticks + ms;
+	if (timer) Timer.schedule(timer, ms, HOUR);
+	else timer = Timer.set(fire, ms, HOUR);
+}
+
+function fire() {
+	busy = true;
+	const due = list.filter((t) => until(t.at) <= 0);
+	list = list.filter((t) => !due.includes(t));
+	for (const t of due) t.fn?.();
+	busy = false;
+	arm();
+}
+
+export function ring(ms, fn) {
+	const t = { at: Time.ticks + ms, fn };
+	list.push(t);
+	if (!busy && (!timer || (until(timerAt) > 1 && ms < until(timerAt)))) arm();
+	return t;
+}
+
+export function cancel(t) {
+	t.fn = null; // due at this same moment
+	list = list.filter((x) => x !== t);
+}

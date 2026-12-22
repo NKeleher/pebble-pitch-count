@@ -1,6 +1,7 @@
 // Every pitch is felt, so the coach needn't look; warnings are longer and
 // cancel any tick still playing. At the limit the pattern comes back once
 // after 20 s, until any press or tap says the coach has seen it.
+import { cancel, ring } from "clock";
 import Vibes from "pebble/vibes";
 
 const TICK = [[30], [30, 90, 30], [60], [120], [120]]; // ball, strike, foul, in play, hit by pitch
@@ -32,10 +33,10 @@ export function tick(type) {
 export function limit() {
 	buzz(LIMIT);
 	acknowledge();
-	repeat = setTimeout(() => buzz(LIMIT), 20000);
+	repeat = ring(20000, () => buzz(LIMIT));
 }
 
 export function acknowledge() {
-	if (repeat) clearTimeout(repeat); // Moddable's Timer.clear wants a timer
+	if (repeat) cancel(repeat);
 	repeat = null;
 }

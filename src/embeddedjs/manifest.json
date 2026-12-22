@@ -3,7 +3,7 @@
 		"$(MODDABLE)/examples/manifest_mod.json"
 	],
 	"modules": {
-		"*": ["./min/main", "./min/game", "./min/haptics", "./min/ink", "./min/link", "./min/mound"]
+		"*": ["./min/main", "./min/clock", "./min/game", "./min/haptics", "./min/ink", "./min/link", "./min/mound"]
 	},
 	"platforms": {
 		"pebble/emery": { "modules": { "shape": "./min/shape-rect" } },

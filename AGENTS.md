@@ -28,6 +28,7 @@ circular).
 | `src/embeddedjs/mound.js` | Single live screen (`The Mound`), next-event sentence, prompts, notices, menu, touch, backlight, App Glance updates. |
 | `src/embeddedjs/game.js` | Pure game/rules engine (balls, strikes, fouls, outs, innings, Little League finish-the-batter rest threshold, softball innings) and flash persistence. Must stay free of Pebble-only imports so Node tests run directly. |
 | `src/embeddedjs/link.js` | Watch-to-relay protocol (`dugoutrelief.com/api/v1/watch/`), offline queue, state reconciliation, and AppMessage bridge. |
+| `src/embeddedjs/clock.js` | Every timer in the app (`ring`, `cancel`), on one system timer. |
 | `src/embeddedjs/haptics.js` | Vibration patterns (`pebble/vibes`) and 20 s daily-limit repeat timer. |
 | `src/embeddedjs/ink.js` | Poco `render`, 64-color tokens `C`, fonts `F`, `width()`, and `text()` truncation helper. |
 | `src/embeddedjs/shape-rect.js` | `emery` rectangular layout, horizontal notched gauge, and 34px right Action Bar. |
@@ -56,11 +57,14 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
   from `main` and runs no scripts. CI fails if they're out of date. Don't
   bundle the modules into one: it overflows the engine's stack.
 - **Flash `localStorage` (8 KB file):** `game.js` packs game state and up to 12
-  undo snapshots as compact numeric arrays under key `"game"`. Bump `VERSION`
+  undo snapshots as comma-separated numbers under key `"game"`. Bump `VERSION`
   if `PLAY_KEYS` or saved schema changes. Preserve the quota-error fallback
   (drops `undoStack` before retrying so the live count is never lost), skip
   flash writes when pitcher metadata is unchanged, and never write during
   `load()`.
+- **Timers (`clock.js`):** Never call `setTimeout`, `clearTimeout` or
+  `setInterval`. On SDK 4.44 they leave system timers behind, and at 32 the
+  system closes the app mid-game. Use `ring(ms, fn)` and `cancel(timer)`.
 - **C FFI boundary (`src/c/natives.c`):** Only integer arguments (`uint32_t`,
   `int32_t`) may cross JS↔C on SDK 4.44; string and buffer arguments crash the
   generated FFI glue. Pass text byte-by-byte as `glance_put`/`glance_show` does.
