@@ -60,6 +60,11 @@ test("game.js: our half, who's up through innings, undo and a new order", () => 
 	assert.equal(game.play.batting, 0);
 	assert.equal(up(), "7");
 
+	// So does taking back the pitch before it.
+	game.undo();
+	assert.equal(game.play.count, 0);
+	assert.equal(up(), "7");
+
 	// Whoever is up stays up when the order changes, by number...
 	game.setOrder("4,12,7,9");
 	assert.equal(up(), "7");
@@ -80,6 +85,17 @@ test("game.js: our half, who's up through innings, undo and a new order", () => 
 	game.step(1);
 	assert.equal(game.takeBackPick(), true);
 	assert.equal(game.play.up, 1);
+
+	// Another game starts at the top, whether or not the order changed.
+	game.setOrder("4,12,7", true);
+	assert.equal(up(), "4");
+	game.step(1);
+	game.setOrder("4,12,7", true);
+	assert.equal(up(), "4");
+	game.setOrder("12,12,4");
+	game.step(1);
+	assert.equal(game.play.up, 0, "#4 stayed up, then the top");
+	game.step(1);
 
 	// Kept through a restart.
 	game.load();
@@ -109,6 +125,22 @@ test("game.js: batting first, the inning is the phone's while we bat", () => {
 	assert.equal(game.play.inning, 1);
 	game.pitch(game.PITCH.BALL);
 
+	// Batted around, back to the leadoff batter: they made the last out.
+	game.newGame(true);
+	game.endFielding();
+	for (let i = 0; i < 3; i++) game.step(1);
+	assert.equal(game.play.up, 0);
+	game.takeField();
+	assert.equal(game.play.up, 1);
+	// A Next taken back: still no one has batted.
+	game.newGame(true);
+	game.endFielding();
+	game.step(1);
+	game.step(-1);
+	game.takeField();
+	assert.equal(game.play.up, 0);
+	game.pitch(game.PITCH.BALL);
+
 	// The phone goes to inning 2 first: we're up, and Field makes it inning 2.
 	assert.equal(game.adoptInning(2, 1), true);
 	assert.equal(game.play.batting, 1);
@@ -116,6 +148,13 @@ test("game.js: batting first, the inning is the phone's while we bat", () => {
 	assert.equal(game.adoptInning(2, 1), false, "already there");
 	game.takeField();
 	assert.equal(game.play.inning, 2);
+	// The phone's inning 2 only now, or again: we're already in the field.
+	game.pitch(game.PITCH.BALL);
+	const { count } = game.play;
+	assert.equal(game.adoptInning(2, 1), false);
+	assert.equal(game.play.batting, 0);
+	assert.equal(game.play.count, count);
+	game.undo();
 
 	// The watch first: the phone's inning 3 changes nothing.
 	game.pitch(game.PITCH.BALL);

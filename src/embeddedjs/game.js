@@ -40,6 +40,7 @@ const PLAY_KEYS = [
 	"batting",
 	"fieldedYet",
 	"up",
+	"batted",
 ];
 // count: pitches by the current pitcher, this game. batterFirst: the pitch
 // number of the current (or last) batter's first pitch. inning: the innings we
@@ -47,6 +48,7 @@ const PLAY_KEYS = [
 // batterOpen: a batter has seen a pitch and is still up. batting: our half at
 // the plate, pitches don't count. fieldedYet: the first Take the field keeps
 // inning 1. up: who's at bat, from 0, or who leads off while we field.
+// batted: how far `up` has gone from the leadoff batter; 0, no one has batted.
 const unpack = (a) => {
 	const p = {}, ok = Array.isArray(a);
 	for (let i = 0; i < PLAY_KEYS.length; i++) p[PLAY_KEYS[i]] = (ok && +a[i]) || 0;
@@ -207,22 +209,26 @@ export function takeField() {
 export function step(by) {
 	const n = batters.length;
 	play.up = (play.up + by + n) % n;
+	play.batted += by;
 	write(1);
 }
 
 // The last out was most likely the batter's: the next one leads off. Not when
 // we field first after all, and no one has batted.
 function leadOff() {
-	if (batters.length && (play.fieldedYet || play.up)) step(1);
+	if (batters.length && (play.fieldedYet || play.batted)) step(1);
 }
 
 /** The order from Dugout Relief. Whoever is up stays up, by number; without
  *  one, or once they've left, the spot does. `another` game starts at the top. */
 export function setOrder(raw, another) {
-	if (another) play.up = 0;
-	if (raw === batters.join(",")) return;
+	if (raw === batters.join(",") && !another) return;
 	const next = raw ? raw.split(",") : [];
 	const moved = (p) => {
+		if (another) {
+			p.up = p.batted = 0;
+			return p;
+		}
 		const no = batters[p.up], at = next.indexOf(no);
 		if (no && at >= 0 && at === next.lastIndexOf(no)) p.up = at;
 		else if (next.length && p.up >= next.length) p.up = 0;
@@ -277,6 +283,7 @@ export function takeBackPick() {
 	const was = before;
 	before = null;
 	was[0].up = play.up; // our batters went on meanwhile
+	was[0].batted = play.batted;
 	play = was[0];
 	undoStack = was[1];
 	bringIn(was[2], was[3], was[4]);
@@ -318,8 +325,11 @@ export function undo() {
 	if (!undoStack.length) return false;
 	const was = play;
 	play = unpack(undoStack.pop().split(","));
-	// Back in the field: who's up stays, for when we bat again.
-	if (was.batting) play.up = was.up;
+	// Who's up is only taken back with the Take the field that moved it on.
+	if (was.batting || !play.batting) {
+		play.up = was.up;
+		play.batted = was.batted;
+	}
 	write(1);
 	return true;
 }
@@ -362,11 +372,12 @@ export function adoptCount(count) {
 
 /** Dugout Relief changed the inning on the phone (forward or back). `turn`,
  *  only when we bat first: 1, it went on, so we're up, and Take the field is
- *  what adds the inning here; -1, it went back, so we're in the field. */
+ *  what adds the inning here; -1, it went back, so we're in the field. Going
+ *  on to a half that's already begun or over here is old news. */
 export function adoptInning(inning, turn) {
 	inning = Math.max(1, Math.min(inning | 0, 99));
 	const bat = turn > 0 ? 1 : 0, last = inning - bat;
-	if (last === play.inning && (bat ? play.batting && play.fieldedYet : !(turn && play.batting))) return false;
+	if (bat ? play.inning + (play.batting && play.fieldedYet) >= inning : last === play.inning && !(turn && play.batting)) return false;
 	if (!bat && play.batting && inning > play.inning) leadOff();
 	if (last !== play.inning) play.pitchedThisInning = 0;
 	play.inning = last;
