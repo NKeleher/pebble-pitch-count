@@ -4,9 +4,10 @@ Pitch counts on your wrist.
 
 Dugout Relief on Pebble is a free pitch and innings counter for volunteer youth
 baseball and softball coaches, built for **Pebble Time 2 (`emery`)** and
-**Pebble Time Round 2 (`gabbro`)**. Pair it with the
-[Dugout Relief](https://dugoutrelief.com) web app using an 8-digit code—no
-account required—or use it standalone offline in the dugout.
+**Pebble Time Round 2 (`gabbro`)**. Install it from the
+[Pebble Appstore](https://apps.repebble.com/ecef4eab430b42a09f56faa1), then pair
+it with the [Dugout Relief](https://dugoutrelief.com) web app using an 8-digit
+code—no account required—or use it standalone offline in the dugout.
 
 | Pebble Time 2 | Finish the batter | Pebble Time Round 2 | Softball innings |
 | :---: | :---: | :---: | :---: |
