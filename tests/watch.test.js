@@ -280,8 +280,13 @@ test("game.js: adoptInning (forward, backward, same-inning) and softball innings
 test("link.js: page inning changes (baseball + softball + offline heard race)", async () => {
 	// Resolve Alloy bare specifiers and mock Pebble runtime globals for link.js.
 	const origSetTimeout = globalThis.setTimeout;
+	const trackedTimers = new Set();
 	globalThis.setTimeout = (fn, ms, ...args) => {
-		const t = origSetTimeout(fn, ms, ...args);
+		const t = origSetTimeout((...a) => {
+			trackedTimers.delete(t);
+			fn(...a);
+		}, ms, ...args);
+		trackedTimers.add(t);
 		if (typeof t?.unref === "function") t.unref();
 		return t;
 	};
@@ -361,7 +366,7 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		const waitFor = async (pred) => {
 			for (let i = 0; i < 60; i++) {
 				if (pred()) return;
-				await new Promise((r) => setTimeout(r, 10));
+				await new Promise((r) => origSetTimeout(r, 10));
 			}
 			assert.fail("timed out waiting for watch state");
 		};
@@ -385,7 +390,7 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		game.takeField();
 		assert.equal(game.play.inning, 2);
 		pushFromPage({ live: true, pitcherNo: pNo, inning: 1, total: 10, uniform: "12", limit: 85, bands: "21:1,36:2", sport: "baseball" });
-		await new Promise((r) => setTimeout(r, 40));
+		await new Promise((r) => origSetTimeout(r, 40));
 		assert.equal(game.play.inning, 2);
 
 		// 4. Offline race: watch goes offline, counts 2 pitches (10 -> 12), page changes inning to 3
@@ -426,6 +431,8 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		if (waitReply) waitReply(404, null);
 		await new Promise((r) => origSetTimeout(r, 20));
 	} finally {
+		for (const t of trackedTimers) clearTimeout(t);
+		trackedTimers.clear();
 		hooks.deregister();
 	}
 });
