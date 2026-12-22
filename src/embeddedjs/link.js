@@ -24,7 +24,7 @@ const BASE = `${RELAY.secure ? "https" : "http"}://${RELAY.host}${RELAY.port ? `
 
 export const STATE = { WAITING: 0, OK: 1, OFFLINE: 2 };
 // What Dugout Relief changed, for the screen to say once.
-export const NEWS = { NONE: 0, COUNT: 1, INNING: 2, PITCHER: 3 };
+export const NEWS = { NONE: 0, COUNT: 1, INNING: 2, PITCHER: 3, ENDED: 4 };
 
 const RETRY_FIRST_MS = 1000;
 const RETRY_MAX_MS = 30000;
@@ -49,6 +49,7 @@ let lastPost = 0;
 let applied = 0;
 let pageInning = 0; // last inning seen from the page; unchanged echoes don't clobber local advance
 let pageSoftball = -1; // last softball innings total seen from the page
+let pageEnded = 0; // 1 once we've handled the page's ended flag for this game
 let onChange;
 let id = ""; // the relay's link, and the watch's token for it
 let token = "";
@@ -73,6 +74,7 @@ function load() {
 		applied = s.applied | 0;
 		pageInning = s.pageInning | 0;
 		pageSoftball = typeof s.pageSoftball === "number" ? s.pageSoftball : -1;
+		pageEnded = s.pageEnded ? 1 : 0;
 	} catch {
 		seq = acked = appCount = appTime = 0;
 	}
@@ -82,7 +84,7 @@ function save() {
 	try {
 		localStorage.setItem(
 			"link",
-			JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball }),
+			JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball, pageEnded }),
 		);
 	} catch {}
 }
@@ -205,7 +207,7 @@ function unlink() {
 	retryMs = RETRY_FIRST_MS;
 	id = token = code = "";
 	acked = seq;
-	after = lastPost = applied = appCount = appTime = pageInning = 0;
+	after = lastPost = applied = appCount = appTime = pageInning = pageEnded = 0;
 	pageSoftball = -1;
 	save();
 	onChange();
@@ -257,15 +259,21 @@ function received(b, relaySeq) {
 	const softball = b.sport === "softball";
 	const total = typeof b.total === "number" ? b.total : null;
 	let settled = acked === seq && !inFlight && relaySeq > lastPost;
-	if (theirs > mine) {
-		const count = total ?? 0;
-		game.adoptPitcher(theirs, count, softball);
-		pageSoftball = softball && total !== null ? total : -1;
-		// The watch's unsent changes were about the pitcher before.
-		acked = seq;
-		confirmed(softball ? 0 : count);
-		news = NEWS.PITCHER;
-		settled = true;
+	if (live) {
+		pageEnded = 0;
+		if (theirs > mine) {
+			const count = total ?? 0;
+			game.adoptPitcher(theirs, count, softball);
+			pageSoftball = softball && total !== null ? total : -1;
+			// The watch's unsent changes were about the pitcher before.
+			acked = seq;
+			confirmed(softball ? 0 : count);
+			news = NEWS.PITCHER;
+			settled = true;
+		}
+	} else if (b.ended === true) {
+		if (!pageEnded && game.inProgress()) news = NEWS.ENDED;
+		pageEnded = 1;
 	}
 	if (typeof b.limit === "number" && theirs >= mine) {
 		game.setPitcher(
@@ -347,7 +355,9 @@ async function poll() {
 			let news = NEWS.NONE;
 			for (const m of msgs) {
 				after = Math.max(after, m.seq);
-				news = Math.max(news, received(m.body ?? {}, m.seq)); // a new pitcher outranks a count
+				const n = received(m.body ?? {}, m.seq);
+				// A newer live game in the same poll clears an earlier ended notice.
+				news = live && news === NEWS.ENDED ? n : Math.max(news, n);
 			}
 			if (msgs.length) {
 				save();
@@ -390,6 +400,24 @@ export function changed() {
 
 /** Changes the relay doesn't have yet. */
 export const waiting = () => seq - acked;
+
+/** Drop unsent changes without telling the relay. Caller redraws.
+ *  rewind=true (Reset game): also zero cursors so the next poll catches up fresh.
+ *  rewind=false (Game ended confirmed): keep after/pageEnded so it won't re-prompt. */
+export function discard(rewind = true) {
+	if (retryTimer) {
+		clearTimeout(retryTimer);
+		retryTimer = null;
+	}
+	retryMs = RETRY_FIRST_MS;
+	acked = seq;
+	appCount = appTime = 0;
+	if (rewind) {
+		after = lastPost = applied = pageInning = pageEnded = 0;
+		pageSoftball = -1;
+	}
+	save();
+}
 
 /** The menu's Unlink: here at once, and on the relay when it can be reached. */
 export function forget() {
