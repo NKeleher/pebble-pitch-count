@@ -33,6 +33,12 @@ const ls = makeStorage();
 globalThis.localStorage = ls;
 const game = await import("../src/embeddedjs/game.js");
 
+// The Appstore finds our app (store/LISTING.md) by this: another makes a second app.
+test("package.json: the Appstore app's UUID", () => {
+	const { pebble } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+	assert.equal(pebble.uuid, "a4f1a98d-9fc9-4fd5-8bdb-73e7d3d45fc1");
+});
+
 test("game.js: 40-pitch game, walks, Ks, fouls, in-play, 3 outs, Little League rest threshold", () => {
 	game.newGame(true);
 	game.setPitcher("#12", 85, "21:1,36:2,51:3,66:4", game.SPORT.BASEBALL);
@@ -711,6 +717,21 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		relaySeq = 0;
 		pushFromPage(onPage({ pitcherNo: m, total: 30 }));
 		await waitFor(() => game.play.count === 30);
+		// Nor does the new link wait for the old one's count to come back.
+		lateCount = null;
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		await waitFor(() => lateCount && waitReply);
+		link.forget();
+		waitReply(404, null);
+		waitReply = null;
+		await linkedNow(3);
+		relaySeq = 0;
+		pushFromPage(onPage({ pitcherNo: m, total: 40 }));
+		await waitFor(() => game.play.count === 40);
+		lateCount(401, null);
+		await settle();
+		assert.equal(JSON.parse(ls.getItem("link")).id, "N3");
 
 		// Stop background polling cleanly so no ref'd timer keeps Node alive
 		globalThis.watch.connected.pebblekit = false;

@@ -217,6 +217,7 @@ function unlink() {
 	}
 	retryMs = RETRY_FIRST_MS;
 	id = token = code = "";
+	inFlight = 0;
 	acked = seq;
 	after = lastPost = applied = appCount = appTime = pageInning = pageEnded = 0;
 	pageSoftball = -1;
@@ -242,8 +243,9 @@ async function sendLatest() {
 	inFlight = lastReq;
 	try {
 		const posted = await send;
+		if (id !== to) return; // unlinked since: this was the old link's
 		inFlight = 0;
-		if (id === to) lastPost = Math.max(lastPost, posted.seq | 0);
+		lastPost = Math.max(lastPost, posted.seq | 0);
 		if (sent.seq > acked && sent.seq <= seq) {
 			acked = sent.seq;
 			confirmed(sent.count);
@@ -253,6 +255,7 @@ async function sendLatest() {
 		onChange();
 		sendLatest(); // anything newer that came while this was on its way
 	} catch (e) {
+		if (id !== to) return;
 		inFlight = 0;
 		if (sent.seq <= acked) return sendLatest(); // discarded: only what came since
 		trace(`send ${sent.seq} failed: ${e}\n`);
