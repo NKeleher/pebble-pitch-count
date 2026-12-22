@@ -27,15 +27,22 @@ const TAP_MAX_MS = 800;
 const TAP_SLOP = 16;
 const SWIPE_X = 60; // across at least this far, and drifting less than SWIPE_Y
 const SWIPE_Y = 40;
-const PROMPT = { NONE: 0, OUT: 1, INNING: 2, NEW_GAME: 3 };
+const PROMPT = { NONE: 0, OUT: 1, INNING: 2, NEW_GAME: 3, RESET: 4, ENDED: 5 };
 // Each prompt says what S does, as the bar labels it, and what else happens.
 // Back answers "not yet".
-const PROMPT_WORDS = [, ["Out? Press S", "Safe? Next pitch"], ["Three outs", "Press S to bat"], ["New game?", "Press S to start"]];
+const PROMPT_WORDS = [
+	,
+	["Out? Press S", "Safe? Next pitch"],
+	["Three outs", "Press S to bat"],
+	["New game?", "Press S to start"],
+	["Reset game?", "Press S to reset"],
+	["Game ended?", "Press S to close"],
+];
 // What a press of S does now, under its letter; "Play" (holding it) otherwise.
-const S_NOW = [, "Out", "Bat", "Start"];
+const S_NOW = [, "Out", "Bat", "Start", "Yes", "Close"];
 const ZONE_LABEL = ["Ball", "Strike", "Foul"];
 const KEY = { up: 0, select: 1, down: 2 };
-const ACT = { FIELD: 0, BAT: 1, HBP: 2, OUT: 3, MINUS: 4, PITCHER: 5, PHONE: 6, NEW: 7, UNLINK: 8 };
+const ACT = { FIELD: 0, BAT: 1, HBP: 2, OUT: 3, MINUS: 4, PITCHER: 5, PHONE: 6, NEW: 7, UNLINK: 8, RESET: 9 };
 
 const L = shape.layout(render.width, render.height);
 let menu = null; // { items: [[label, act]], at }
@@ -74,8 +81,8 @@ function sentence(tight) {
 	if (p.batting) return ["We're batting", "Press S to field", C.fill];
 	if (link.code) return [`Code ${link.code.slice(0, 4)} ${link.code.slice(4)}`, tight ? "Dugout Settings" : "Dugout Relief Settings", C.fill];
 	if (!link.linked()) return ["Getting a code", "", C.fill];
-	if (!pr.limit) return ["Open Dugout Relief", "for limits", C.fill];
 	if (!link.live) return ["Start the game", "in Dugout Relief", C.fill];
+	if (!pr.limit) return ["Open Dugout Relief", "for limits", C.fill];
 	if (pr.sport === SPORT.SOFTBALL) {
 		const left = pr.limit - p.inningsPitched;
 		if (left <= 0) return ["At the limit", "Finish the inning", C.error];
@@ -475,7 +482,9 @@ function openMenu() {
 	// The line stays, so the coach knows where it went.
 	if (!link.linked()) items.push(["New pitcher", ACT.PITCHER]);
 	else items.push(["Change pitcher on phone", ACT.PHONE]);
-	items.push(["New game", ACT.NEW]);
+	// Offer Reset game in place of New game while counts haven't reached Dugout Relief.
+	if ((!link.linked() && game.inProgress()) || (link.linked() && link.waiting() > 0)) items.push(["Reset game", ACT.RESET]);
+	else items.push(["New game", ACT.NEW]);
 	if (link.linked()) items.push(["Unlink phone", ACT.UNLINK]);
 	menu = { items, at: 0 };
 	anim = null;
@@ -500,6 +509,7 @@ export function click(type) {
 		else if (id === ACT.PITCHER) { game.newPitcher(); light(TINT.white); finish(0); }
 		else if (id === ACT.PHONE) say("Change on phone");
 		else if (id === ACT.NEW) showPrompt(PROMPT.NEW_GAME);
+		else if (id === ACT.RESET) showPrompt(PROMPT.RESET);
 		else if (id === ACT.UNLINK) link.forget();
 		return;
 	}
@@ -507,6 +517,26 @@ export function click(type) {
 		if (prompt === PROMPT.OUT) return outNoPitch();
 		if (prompt === PROMPT.INNING) { game.endFielding(); return finish(0); }
 		if (prompt === PROMPT.NEW_GAME) { game.newGame(!link.linked()); light(TINT.white); return finish(0); }
+		if (prompt === PROMPT.RESET) {
+			game.resetGame(!link.linked());
+			const unsent = link.discard(true);
+			light(TINT.white);
+			haptics.buzz(haptics.PAT.UNDO);
+			prompt = PROMPT.NONE;
+			later("prompt", 0);
+			glance();
+			return say(unsent ? "Nothing sent" : "Game reset");
+		}
+		if (prompt === PROMPT.ENDED) {
+			game.resetGame(true);
+			link.discard(false);
+			light(TINT.white);
+			haptics.buzz(haptics.PAT.UNDO);
+			prompt = PROMPT.NONE;
+			later("prompt", 0);
+			glance();
+			return say("Game closed");
+		}
 		if (game.play.batting) { game.takeField(); return finish(0); }
 		return pitch(PITCH.STRIKE, KEY.select);
 	}
@@ -602,6 +632,12 @@ export function refresh(news) {
 	if (!news) return redraw();
 	wake();
 	haptics.acknowledge();
+	if (news === link.NEWS.ENDED) {
+		menu = null; // it would hide the prompt, which is asked once
+		light(TINT.white);
+		haptics.buzz(haptics.PAT.BAND);
+		return showPrompt(PROMPT.ENDED);
+	}
 	haptics.tick(PITCH.IN_PLAY);
 	if (news === link.NEWS.PITCHER || news === link.NEWS.INNING) {
 		prompt = PROMPT.NONE;

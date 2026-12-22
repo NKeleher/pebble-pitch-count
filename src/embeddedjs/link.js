@@ -24,7 +24,7 @@ const BASE = `${RELAY.secure ? "https" : "http"}://${RELAY.host}${RELAY.port ? `
 
 export const STATE = { WAITING: 0, OK: 1, OFFLINE: 2 };
 // What Dugout Relief changed, for the screen to say once.
-export const NEWS = { NONE: 0, COUNT: 1, INNING: 2, PITCHER: 3 };
+export const NEWS = { NONE: 0, COUNT: 1, INNING: 2, PITCHER: 3, ENDED: 4 };
 
 const RETRY_FIRST_MS = 1000;
 const RETRY_MAX_MS = 30000;
@@ -33,7 +33,7 @@ const POLL_WAIT_S = 25;
 let seq = 0;
 let acked = 0;
 export let state = STATE.WAITING;
-let inFlight = false;
+let inFlight = 0; // the send on its way: its request number
 let retryMs = RETRY_FIRST_MS;
 let retryTimer = null;
 export let appCount = 0; // the count Dugout Relief last confirmed...
@@ -49,6 +49,7 @@ let lastPost = 0;
 let applied = 0;
 let pageInning = 0; // last inning seen from the page; unchanged echoes don't clobber local advance
 let pageSoftball = -1; // last softball innings total seen from the page
+let pageEnded = 0; // 1 once we've handled the page's ended flag for this game
 let onChange;
 let id = ""; // the relay's link, and the watch's token for it
 let token = "";
@@ -73,6 +74,7 @@ function load() {
 		applied = s.applied | 0;
 		pageInning = s.pageInning | 0;
 		pageSoftball = typeof s.pageSoftball === "number" ? s.pageSoftball : -1;
+		pageEnded = s.pageEnded ? 1 : 0;
 	} catch {
 		seq = acked = appCount = appTime = 0;
 	}
@@ -82,7 +84,7 @@ function save() {
 	try {
 		localStorage.setItem(
 			"link",
-			JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball }),
+			JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball, pageEnded }),
 		);
 	} catch {}
 }
@@ -205,7 +207,7 @@ function unlink() {
 	retryMs = RETRY_FIRST_MS;
 	id = token = code = "";
 	acked = seq;
-	after = lastPost = applied = appCount = appTime = pageInning = 0;
+	after = lastPost = applied = appCount = appTime = pageInning = pageEnded = 0;
 	pageSoftball = -1;
 	save();
 	onChange();
@@ -223,10 +225,11 @@ async function sendLatest() {
 	// heard: the page's last message read, so it can tell a count made before
 	// a change on the phone (which wins) from one made after.
 	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: applied };
-	inFlight = true;
+	const send = request("send", "POST", `links/${id}/messages`, { op: "count", ...sent });
+	inFlight = lastReq;
 	try {
-		const posted = await request("send", "POST", `links/${id}/messages`, { op: "count", ...sent });
-		inFlight = false;
+		const posted = await send;
+		inFlight = 0;
 		if (typeof posted?.seq === "number") lastPost = Math.max(lastPost, posted.seq);
 		if (sent.seq > acked && sent.seq <= seq) {
 			acked = sent.seq;
@@ -237,7 +240,8 @@ async function sendLatest() {
 		onChange();
 		sendLatest(); // anything newer that came while this was on its way
 	} catch (e) {
-		inFlight = false;
+		inFlight = 0;
+		if (sent.seq <= acked) return sendLatest(); // discarded: only what came since
 		trace(`send ${sent.seq} failed: ${e}\n`);
 		if (gone(e)) return unlink();
 		setState(STATE.OFFLINE);
@@ -257,15 +261,21 @@ function received(b, relaySeq) {
 	const softball = b.sport === "softball";
 	const total = typeof b.total === "number" ? b.total : null;
 	let settled = acked === seq && !inFlight && relaySeq > lastPost;
-	if (theirs > mine) {
-		const count = total ?? 0;
-		game.adoptPitcher(theirs, count, softball);
-		pageSoftball = softball && total !== null ? total : -1;
-		// The watch's unsent changes were about the pitcher before.
-		acked = seq;
-		confirmed(softball ? 0 : count);
-		news = NEWS.PITCHER;
-		settled = true;
+	if (live) {
+		pageEnded = 0;
+		if (theirs > mine) {
+			const count = total ?? 0;
+			game.adoptPitcher(theirs, count, softball);
+			pageSoftball = softball && total !== null ? total : -1;
+			// The watch's unsent changes were about the pitcher before.
+			acked = seq;
+			confirmed(softball ? 0 : count);
+			news = NEWS.PITCHER;
+			settled = true;
+		}
+	} else if (b.ended === true) {
+		if (!pageEnded && game.inProgress()) news = NEWS.ENDED;
+		pageEnded = 1;
 	}
 	if (typeof b.limit === "number" && theirs >= mine) {
 		game.setPitcher(
@@ -344,12 +354,14 @@ async function poll() {
 				continue;
 			}
 			const msgs = data.messages ?? [];
-			let news = NEWS.NONE;
-			for (const m of msgs) {
-				after = Math.max(after, m.seq);
-				news = Math.max(news, received(m.body ?? {}, m.seq)); // a new pitcher outranks a count
-			}
 			if (msgs.length) {
+				// Each says where the page stands now, so only the newest counts:
+				// an older one could bring back a game reset here.
+				const { seq: n, body } = msgs[msgs.length - 1];
+				after = Math.max(after, n);
+				// ...but a game that ended before it still ended.
+				if (body.live === false && msgs.some((m) => m.body.ended)) body.ended = true;
+				const news = received(body, n);
 				save();
 				onChange(news);
 			}
@@ -390,6 +402,33 @@ export function changed() {
 
 /** Changes the relay doesn't have yet. */
 export const waiting = () => seq - acked;
+
+/** Drop unsent changes without telling the relay. Caller redraws. False when
+ *  one had already left for the phone: that can't be called back.
+ *  rewind=true (Reset game): also zero cursors so the next poll catches up fresh.
+ *  rewind=false (Game ended confirmed): keep after/pageEnded so it won't re-prompt. */
+export function discard(rewind = true) {
+	if (retryTimer) {
+		clearTimeout(retryTimer);
+		retryTimer = null;
+	}
+	retryMs = RETRY_FIRST_MS;
+	acked = seq;
+	// A send still waiting for the phone is taken back too.
+	const i = outbox.findIndex((r) => r.n === inFlight);
+	const left = inFlight && i < 0;
+	if (i >= 0) {
+		outbox.splice(i, 1);
+		replies.get(inFlight)?.({ s: 0 });
+	}
+	appCount = appTime = 0;
+	if (rewind) {
+		after = lastPost = applied = pageInning = pageEnded = 0;
+		pageSoftball = -1;
+	}
+	save();
+	return !left;
+}
 
 /** The menu's Unlink: here at once, and on the relay when it can be reached. */
 export function forget() {

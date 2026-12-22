@@ -275,6 +275,17 @@ test("game.js: adoptInning (forward, backward, same-inning) and softball innings
 	game.endFielding();
 	game.takeField();
 	assert.equal(game.play.inning, 2);
+
+	// resetGame clears play, undoStack, changedAt, and pitcher.number (and limits when requested)
+	game.resetGame(false);
+	assert.equal(game.inProgress(), false);
+	assert.equal(game.changedAt, 0);
+	assert.equal(game.pitcher.number, 0);
+	assert.equal(game.pitcher.limit, 6);
+	assert.equal(game.undo(), false);
+	game.resetGame(true);
+	assert.equal(game.pitcher.limit, 0);
+	assert.equal(game.pitcher.sport, game.SPORT.BASEBALL);
 });
 
 test("link.js: page inning changes (baseball + softball + offline heard race)", async () => {
@@ -425,6 +436,93 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		await waitFor(() => game.play.inning === 5 && game.headline() === 4);
 		assert.equal(newsLog.at(-1), link.NEWS.INNING);
 		assert.equal(game.play.pitchedThisInning, 0);
+
+		// 6. Reset game (#5): offline pitches are discarded without sending anything to relay.
+		const postsBeforeReset = postedToRelay.length;
+		globalThis.watch.connected.pebblekit = false;
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		game.pitch(game.PITCH.STRIKE);
+		link.changed();
+		assert.ok(link.waiting() > 0);
+		game.resetGame(false);
+		link.discard(true);
+		assert.equal(link.waiting(), 0);
+		assert.equal(game.inProgress(), false);
+		globalThis.watch.connected.pebblekit = true;
+		// Non-live snapshot after reset does not emit a bogus New pitcher or Ended notice.
+		const newsCountBeforeIdle = newsLog.length;
+		pushFromPage({ live: false, pitcherNo: pNo + 1 });
+		await waitFor(() => link.live === false);
+		assert.equal(postedToRelay.length, postsBeforeReset);
+		assert.equal(newsLog.length, newsCountBeforeIdle);
+
+		// 7. Game ended notification: fires once when live game ends on the page, not on echoes.
+		pushFromPage({ live: true, pitcherNo: pNo + 2, inning: 2, total: 15, uniform: "9", limit: 85, bands: "21:1,36:2", sport: "baseball" });
+		await waitFor(() => link.live === true && game.play.count === 15);
+		pushFromPage({ live: false, pitcherNo: pNo + 2, ended: true });
+		await waitFor(() => newsLog.at(-1) === link.NEWS.ENDED);
+		const endedNewsLen = newsLog.length;
+		// Duplicate ended echo does not re-trigger the prompt (e.g., if coach pressed Back).
+		pushFromPage({ live: false, pitcherNo: pNo + 2, ended: true });
+		await new Promise((r) => origSetTimeout(r, 40));
+		assert.equal(newsLog.length, endedNewsLen);
+		// Confirming close resets the watch cleanly without re-sending anything.
+		game.resetGame(true);
+		link.discard(false);
+		assert.equal(game.inProgress(), false);
+		assert.equal(postedToRelay.length, postsBeforeReset);
+		// Re-arms once a new game goes live, and a same-poll ended+live batch delivers PITCHER (not ENDED).
+		inbox.push({ seq: ++relaySeq, body: { live: false, pitcherNo: pNo + 2, ended: true } });
+		pushFromPage({ live: true, pitcherNo: pNo + 3, inning: 1, total: 0, uniform: "4", limit: 75, bands: "21:1", sport: "baseball" });
+		await waitFor(() => link.live === true && game.pitcher.number === pNo + 3);
+		assert.equal(newsLog.at(-1), link.NEWS.PITCHER);
+
+		// 8. Reset takes back a send still waiting for the phone...
+		const settle = () => new Promise((r) => origSetTimeout(r, 40));
+		await settle();
+		const postsBeforeQueued = postedToRelay.length;
+		phoneHooks.onSuspend();
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		game.resetGame(false);
+		assert.equal(link.discard(true), true);
+		phoneHooks.onWritable();
+		await settle();
+		assert.equal(postedToRelay.length, postsBeforeQueued);
+		// ...without showing No signal, and the next pitch still goes.
+		assert.equal(link.state, link.STATE.OK);
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		await waitFor(() => postedToRelay.length === postsBeforeQueued + 1 && link.waiting() === 0);
+		assert.equal(postedToRelay.at(-1).body.count, 1);
+		// One that already left can't be taken back, and discard says so.
+		const answer = globalThis.__onWatchReq;
+		let late = null;
+		globalThis.__onWatchReq = (req, reply) => (req.m === "POST" ? (late = reply) : answer(req, reply));
+		game.pitch(game.PITCH.BALL);
+		link.changed();
+		game.resetGame(false);
+		assert.equal(link.discard(true), false);
+		globalThis.__onWatchReq = answer;
+		late(200, { seq: ++relaySeq });
+		await settle();
+
+		// 9. Old messages replayed after a reset don't bring the game back.
+		const newsBeforeReplay = newsLog.filter((n) => n === link.NEWS.ENDED).length;
+		inbox.push({ seq: ++relaySeq, body: { live: true, pitcherNo: pNo + 9, inning: 4, total: 31, uniform: "4", limit: 75, bands: "21:1", sport: "baseball" } });
+		inbox.push({ seq: ++relaySeq, body: { live: false, pitcherNo: pNo + 9, ended: true } });
+		pushFromPage({ live: false, pitcherNo: pNo + 9 });
+		await waitFor(() => link.live === false);
+		await settle();
+		assert.equal(game.inProgress(), false);
+		assert.equal(newsLog.filter((n) => n === link.NEWS.ENDED).length, newsBeforeReplay);
+		// The same batch with a game still open here does ask.
+		pushFromPage({ live: true, pitcherNo: pNo + 10, inning: 1, total: 5, uniform: "4", limit: 75, bands: "21:1", sport: "baseball" });
+		await waitFor(() => game.play.count === 5);
+		inbox.push({ seq: ++relaySeq, body: { live: false, pitcherNo: pNo + 10, ended: true } });
+		pushFromPage({ live: false, pitcherNo: pNo + 10 });
+		await waitFor(() => newsLog.at(-1) === link.NEWS.ENDED);
 
 		// Stop background polling cleanly so no ref'd timer keeps Node alive
 		globalThis.watch.connected.pebblekit = false;

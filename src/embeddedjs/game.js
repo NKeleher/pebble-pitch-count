@@ -222,6 +222,22 @@ export function newGame(clearLimits) {
 	write(1);
 }
 
+/** Throw away the watch's saved game without sending anything to Dugout Relief. */
+export function resetGame(clearLimits) {
+	play = unpack();
+	undoStack = [];
+	changedAt = 0;
+	pitcher.number = 0;
+	pitcher.name = "";
+	if (clearLimits) {
+		pitcher.limit = 0;
+		pitcher.bands = [];
+		pitcher.sport = SPORT.BASEBALL;
+		bandsRaw = "";
+	}
+	write(0);
+}
+
 /** A count, an out or an inning is in play: worth a "New game?". */
 export function inProgress() {
 	return play.count > 0 || play.inningsPitched > 0 || play.inning > 1 || play.outs > 0 || !!play.batting;
