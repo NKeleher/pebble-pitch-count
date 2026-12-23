@@ -445,7 +445,8 @@ The visual anchor of arm health, paired directly with the 100px count.
 - **Geometry:** 8px horizontal bar (`emery`) or 300° outer arc, 14px thick
   (`gabbro`).
 - **States:** Track in `#aaaaaa`, edged in `#555555` so its full length reads in
-  the sun: a 1px outline on `emery`, a 1° cap at each end of the arc on
+  the sun: a 1px outline on `emery` around the unfilled part (the fill, 5:1 or
+  more on white, covers the rest), a 1° cap at each end of the arc on
   `gabbro`; fill in Relief Green (`#005555`) normally,
   Warning Amber (`#aa5500`) near a threshold or mid-batter crossing, and Error
   Red (`#aa0000`) at the limit (animating a 300 ms eased sweep when crossing
@@ -468,7 +469,8 @@ hardware keys.
   caption switches to its immediate action (`Out`, `Bat`, `Start`, `Field`) in
   high-contrast ink/white. When only Select is valid (`Three outs`, `New game?`,
   or batting), `B` and `F` dim to `#555555` (`emery`) or `#aaaaaa` (`gabbro`).
-  Under a prompt that waits for an answer, holding them does nothing either:
+  Under a prompt that waits for an answer, holding them does nothing either,
+  beyond what any press does (lights the screen, stops the limit's repeat):
   Back first, then hold Up to undo a third out. `Out?` leaves all three working.
 - **At bat:** With a batting order, `B` and `F` become up and down arrows
   (`Prev`, `Next` on `emery`). The batter's number is the 100px headline in

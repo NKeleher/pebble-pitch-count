@@ -24,7 +24,8 @@ export const layout = {
 // `sweep`: how much of the fill to draw (0 to 1, the limit's red sweep).
 export function gauge(color, sweep) {
 	const pr = game.pitcher, r = layout.bar;
-	// Outlined: the track alone is too pale to see where it ends in the sun.
+	// Outlined: the track alone is too pale to see where it ends in the sun. The
+	// fill covers its part of the outline: it's dark enough on its own.
 	render.fillRectangle(C.muted, r.x, r.y, r.w, r.h);
 	render.fillRectangle(C.track, r.x + 1, r.y + 1, r.w - 2, r.h - 2);
 	if (!pr.limit) return;

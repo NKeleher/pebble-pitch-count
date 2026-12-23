@@ -609,6 +609,8 @@ export function press(type, down) {
 }
 
 export function longPress(type) {
+	// Any press lights the screen and quiets the limit's alarm, as in click(),
+	// even one that does nothing else.
 	wake();
 	haptics.acknowledge();
 	if (menu || prompt > PROMPT.OUT) return;
