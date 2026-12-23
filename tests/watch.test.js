@@ -230,11 +230,17 @@ test("game.js: 40-pitch game, walks, Ks, fouls, in-play, 3 outs, Little League r
 	assert.equal(game.bandCrossedMidBatter(), true);
 	assert.equal(game.restDays(game.play.batterFirst), 0);
 
+	assert.equal(game.atLimit(), false);
+
 	// Finish to 40 pitches
 	while (game.play.count < 40) game.pitch(game.PITCH.BALL);
 	assert.equal(game.play.count, 40);
 	assert.equal(game.restDays(40), 2);
 	assert.equal(game.nextBand(40).pitch, 51);
+	game.adoptCount(85);
+	assert.equal(game.atLimit(), true);
+	game.newGame(true);
+	assert.equal(game.atLimit(), false, "no limit, none reached");
 });
 
 test("game.js: batting first keeps inning 1, undo/minusOne, offline newGame clears limits", () => {

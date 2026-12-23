@@ -200,7 +200,8 @@ function drawMound() {
 	const tone = words[2];
 	render.begin();
 	render.fillRectangle(C.paper, 0, 0, render.width, render.height);
-	if (!atBat()) shape.gauge(tone, anim?.sweep ? eased(MS.sweep) : 1);
+	const over = game.atLimit(); // red whatever the sentence is about
+	if (!atBat()) shape.gauge(over ? C.error : tone, anim?.sweep ? eased(MS.sweep) : 1);
 	const held = anim ? Date.now() - anim.start : 0;
 	const sNow = selectNow(), sOnly = keysOff(), up = atBat();
 	if (anim && anim.hold !== undefined) shape.buttons(anim.hold, Math.min(1, held / MS.hold), sNow, sOnly);
@@ -231,7 +232,7 @@ function drawMound() {
 	// A batter's number in Relief Green: not a count. Their spot, in gray,
 	// when they have none.
 	const num = up ? no || String(p.up + 1) : String(game.headline());
-	render.drawText(num, F.count, tone === C.error ? C.error : no ? C.fill : p.batting ? C.muted : C.ink, L.count.x + ((L.count.w - width(num, F.count)) >> 1), L.count.y);
+	render.drawText(num, F.count, up ? (no ? C.fill : C.muted) : over ? C.error : p.batting ? C.muted : C.ink, L.count.x + ((L.count.w - width(num, F.count)) >> 1), L.count.y);
 
 	// "of 85", and what Dugout Relief has when it's behind: how old it is
 	// matters more than "of 85", which the bar also shows.
@@ -440,8 +441,7 @@ function pitch(type, key) {
 // A count that went back, here or on the page: red only while still at the
 // limit; a band's orange passes.
 function relight() {
-	const pr = game.pitcher;
-	if (pr.limit && game.headline() >= pr.limit) return light(TINT.red);
+	if (game.atLimit()) return light(TINT.red);
 	haptics.acknowledge(); // under the limit again: its alarm is over
 	light(TINT.white);
 }
@@ -664,7 +664,7 @@ export function refresh(news) {
 	haptics.acknowledge();
 	if (news === link.NEWS.ENDED) {
 		menu = null; // it would hide the prompt, which is asked once
-		light(TINT.white);
+		relight();
 		haptics.buzz(haptics.PAT.BAND);
 		return showPrompt(PROMPT.ENDED);
 	}

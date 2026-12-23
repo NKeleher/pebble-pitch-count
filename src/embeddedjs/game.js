@@ -484,6 +484,9 @@ export const nextBand = (count) => pitcher.bands.find((b) => b.pitch > count);
 /** The current batter has crossed a band since their first pitch. */
 export const bandCrossedMidBatter = () => !!play.batterOpen && pitcher.bands.some((b) => play.batterFirst < b.pitch && b.pitch <= play.count);
 
+/** The pitcher has reached their limit for the day. */
+export const atLimit = () => pitcher.limit > 0 && headline() >= pitcher.limit;
+
 /** The number the big display shows: pitches, or innings in softball. */
 export function headline() {
 	return pitcher.sport === SPORT.SOFTBALL ? play.inningsPitched : play.count;

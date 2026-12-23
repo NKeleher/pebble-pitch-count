@@ -437,7 +437,8 @@ The visual anchor of arm health, paired directly with the 100px count.
 - **States:** Track in `#aaaaaa`; fill in Relief Green (`#005555`) normally,
   Warning Amber (`#aa5500`) near a threshold or mid-batter crossing, and Error
   Red (`#aa0000`) at the limit (animating a 300 ms eased sweep when crossing
-  the daily limit).
+  the daily limit). It stays red, with the count, for as long as they're at
+  the limit: while we bat, and after the game ends on the phone.
 - **Rest-band notches:** Drawn in `#000000` at each Little League baseball rest
   threshold below the daily limit (2px vertical ticks overhanging 3px on
   `emery`; 3px radial ticks on `gabbro`). Omitted in softball or when no limit
