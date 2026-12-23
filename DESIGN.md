@@ -553,6 +553,7 @@ at the top inside the arc on `gabbro`.
 | Strike                 | `[30, 90, 30]`                 | White              | Double-tick distinguishes from Ball    |
 | Foul                   | `[60]`                         | White              | Also used for `Out, no pitch`          |
 | In play / Hit by pitch | `[120]`                        | White              | Also confirms remote update from phone |
+| At bat: any button     | None                           | White              | A buzz means a pitch or a warning      |
 | Undo / Take off 1      | `[30, 60, 30, 60, 30]`         | Re-evaluated       | Triple-tick; skipped if nothing to undo |
 | Near band or limit     | `[80, 120, 80]`                | White              | 2 pitches away (baseball) / 1 inn left |
 | Rest band crossed      | `[300, 150, 300]`              | Orange (`#ff5500`) | Cancels any tick in progress           |

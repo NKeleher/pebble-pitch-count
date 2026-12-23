@@ -567,9 +567,7 @@ export function click(type) {
 	}
 	if (keysOff() === 2) {
 		game.step(type === "up" ? -1 : 1);
-		link.changed();
-		if (type === "up") haptics.buzz(haptics.PAT.UNDO);
-		else haptics.tick(PITCH.BALL);
+		link.changed(); // no buzz: at bat, one would feel like a pitch counted
 		return animate({ key: KEY[type] });
 	}
 	if (prompt <= PROMPT.OUT) pitch(type === "up" ? PITCH.BALL : PITCH.FOUL, KEY[type]);
