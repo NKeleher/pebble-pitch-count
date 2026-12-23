@@ -18,11 +18,10 @@ export function buzz(pattern) {
 }
 
 export function setTicks(on) {
-	const next = !!on;
-	if (next === ticksOn) return;
-	ticksOn = next;
+	if (on === ticksOn) return;
+	ticksOn = on;
 	try {
-		localStorage.setItem("ticks", next ? "1" : "0");
+		localStorage.setItem("ticks", on ? "1" : "0");
 	} catch {}
 }
 
@@ -37,6 +36,5 @@ export function limit() {
 }
 
 export function acknowledge() {
-	if (repeat) cancel(repeat);
-	repeat = null;
+	cancel(repeat);
 }

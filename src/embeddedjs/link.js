@@ -24,9 +24,8 @@ import * as game from "game";
 import * as haptics from "haptics";
 import Message from "pebble/message";
 
-// The emulator's scripts swap in localhost:8000 over http.
-const RELAY = { host: "dugoutrelief.com", secure: true };
-const BASE = `${RELAY.secure ? "https" : "http"}://${RELAY.host}${RELAY.port ? `:${RELAY.port}` : ""}/api/v1/watch/`;
+// The emulator's scripts swap in http://localhost:8000.
+const BASE = "https://dugoutrelief.com/api/v1/watch/";
 
 export const STATE = { WAITING: 0, OK: 1, OFFLINE: 2 };
 // What Dugout Relief changed, for the screen to say once.
@@ -100,9 +99,7 @@ function load() {
 		arms = s[13] || "";
 		changes = s[14] || "";
 		names = s[15] || "";
-	} catch {
-		seq = acked = appCount = appTime = 0;
-	}
+	} catch {}
 }
 
 function save() {
@@ -185,12 +182,10 @@ function flush() {
 
 // A send gives up soon, so a relay that's gone shows as No signal; a poll
 // waits out the relay's hold.
-const TIMEOUT_MS = { send: 10000, poll: (POLL_WAIT_S + 10) * 1000 };
-
-function request(lane, method, path, body) {
+function request(method, path, body) {
 	return new Promise((resolve, reject) => {
 		const n = ++lastReq;
-		const timer = ring(TIMEOUT_MS[lane], () => {
+		const timer = ring(method === "GET" ? (POLL_WAIT_S + 10) * 1000 : 10000, () => {
 			replies.delete(n);
 			reject(new Error("timeout"));
 		});
@@ -222,18 +217,10 @@ function request(lane, method, path, body) {
 // over with a new code.
 const gone = (e) => e.message === "http 401" || e.message === "http 404";
 function unlink() {
-	if (retryTimer) {
-		cancel(retryTimer);
-		retryTimer = null;
-	}
-	retryMs = RETRY_FIRST_MS;
+	discard();
 	id = token = code = "";
 	inFlight = 0;
-	acked = seq;
-	after = lastPost = applied = appCount = appTime = pageInning = pageEnded = 0;
-	pageSoftball = -1;
 	saidPlay = false;
-	arms = changes = names = "";
 	game.setOrder("");
 	save();
 	onChange();
@@ -252,7 +239,7 @@ async function sendLatest() {
 	// a change on the phone (which wins) from one made after.
 	const to = id;
 	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: applied, play: game.atBat(), inning: game.inning(), ...(changes && { changes }) };
-	const send = request("send", "POST", `links/${id}/messages`, { op: "count", ...sent });
+	const send = request("POST", `links/${id}/messages`, { op: "count", ...sent });
 	inFlight = lastReq;
 	try {
 		const posted = await send;
@@ -318,7 +305,7 @@ function received(b, relaySeq) {
 		game.setPitcher(
 			b.uniform ? `#${b.uniform}` : "",
 			b.limit,
-			typeof b.bands === "string" ? b.bands : null,
+			b.bands,
 			softball ? game.SPORT.SOFTBALL : game.SPORT.BASEBALL,
 		);
 	}
@@ -383,7 +370,7 @@ async function poll() {
 		try {
 			if (!id) {
 				// Not linked: ask for a link and its code.
-				const made = await request("send", "POST", "links");
+				const made = await request("POST", "links");
 				if (!made.id) throw new Error("no link"); // a reply lost on the way
 				({ id, token, code } = made);
 				trace(`code ${code}\n`);
@@ -392,7 +379,7 @@ async function poll() {
 				state = STATE.OK; // the relay answered: not "No signal" beside the code
 				onChange();
 			}
-			const data = await request("poll", "GET", `links/${id}/messages?after=${after}&wait=${POLL_WAIT_S}`);
+			const data = await request("GET", `links/${id}/messages?after=${after}&wait=${POLL_WAIT_S}`);
 			if (!id) continue; // unlinked while it waited
 			if (typeof data.latest !== "number") throw new Error("no reply"); // lost on the way
 			setState(STATE.OK); // a poll answered: the relay is there
@@ -496,10 +483,8 @@ export const waiting = () => seq - acked;
  *  rewind=true (Reset game): also zero cursors so the next poll catches up fresh.
  *  rewind=false (Game ended confirmed): keep after/pageEnded so it won't re-prompt. */
 export function discard(rewind = true) {
-	if (retryTimer) {
-		cancel(retryTimer);
-		retryTimer = null;
-	}
+	cancel(retryTimer);
+	retryTimer = null;
 	retryMs = RETRY_FIRST_MS;
 	acked = seq;
 	// A send still waiting for the phone is taken back too.
@@ -521,6 +506,6 @@ export function discard(rewind = true) {
 
 /** The menu's Unlink: here at once, and on the relay when it can be reached. */
 export function forget() {
-	if (linked()) request("send", "DELETE", `links/${id}`).catch(() => {});
+	if (linked()) request("DELETE", `links/${id}`).catch(() => {});
 	unlink();
 }

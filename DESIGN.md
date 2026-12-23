@@ -300,7 +300,7 @@ final fallback):
   the name still collides with the status, the status yields so the name wins;
   problem states (`No signal`, `Sending`, `Connecting`, `Not linked`) always
   stay visible.
-- **Next-event sentence:** Tries `L.fSentence` (28px/24px), steps down to
+- **Next-event sentence:** Tries `F.sentence` (28px/24px), steps down to
   `F.sentenceSmall` (18px), swaps to tighter phrasing (`Finish batter`,
   `Dugout Settings`), and finally wraps whole words onto line 2 rather than
   clipping.
@@ -343,8 +343,7 @@ loads `shape-round.js`.
      the gauge and bottom rule; prompts and notices slide directly over this
      region.
   6. **Bottom row:** 1px `track` hairline rule above `0-0` + 3 out dots (left)
-     and `Inning N` (right). If vertical space ever tightens, the bottom row
-     yields before the sentence shrinks.
+     and `Inning N` (right).
 
 ### Pebble Time Round 2 (`gabbro`, 260×260 circular)
 
@@ -362,7 +361,7 @@ loads `shape-round.js`.
   6. **Bottom status:** `Inn 1 · Up to date` centered in the arc's 60° bottom
      gap (minimum 130px chord).
 - **Perimeter key glyphs:** `B`, `S`, and `F` sit on the right inner arc at
-  `glyphR = inner - 14` (60°–120°), aligned vertically with the watch's three
+  `GLYPH_R` (96px) from the center (60°–120°), aligned vertically with the watch's three
   right-side buttons. Every horizontal text box between 60° and 120° stops
   short of the glyphs so copy never collides with `B`, `S`, or `F`.
 
@@ -380,8 +379,9 @@ pitcher band set so `gauge()` never recalculates `sin`/`cos` per frame.
 without scrolling or tab-switching; secondary actions live behind long-press
 Down (`Menu`).
 **The Chord-Safe Round Rule.** On circular screens, every text row, prompt box,
-and menu item must calculate its available horizontal chord width—and stop
-short of the right-edge button letters—so nothing clips into the bezel or arc.
+and menu item must fit its horizontal chord—and stop short of the right-edge
+button letters—so nothing clips into the bezel or arc. The screen never changes
+size, so `layout` holds the fitted pixels; menu rows still work theirs out.
 **The Decision Point Rule.** Inherited from the Dugout Relief web app: prompts
 (`Out? Press S`, `Three outs`, `New game?`) appear only at the exact moment a
 decision is needed and vanish immediately afterward; never add standing chrome

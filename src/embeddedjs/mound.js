@@ -20,7 +20,7 @@ import * as shape from "shape";
 const PITCH = game.PITCH, EV = game.EV, SPORT = game.SPORT;
 
 const TINT = { red: 0xff0000, orange: 0xff5500, white: 0xffffff };
-const STALE_GAME_S = 6 * 60 * 60; // a game left this long is probably over
+const STALE_GAME_MS = 6 * 60 * 60 * 1000; // a game left this long is probably over
 const IDLE_LIGHT_MS = 15 * 60 * 1000; // turn backlight off if forgotten open after a game
 // A tap counts when it is deliberate: held this long, and barely moved.
 const TAP_MIN_MS = 30; // a quick tap is 50-120 ms; shorter is a brush
@@ -33,19 +33,17 @@ const PROMPT = { NONE: 0, OUT: 1, INNING: 2, NEW_GAME: 3, RESET: 4, ENDED: 5 };
 // Back answers "not yet".
 const PROMPT_WORDS = [
 	,
-	["Out? Press S", "Safe? Next pitch"],
-	["Three outs", "Press S to bat"],
-	["New game?", "Press S to start"],
-	["Reset game?", "Press S to reset"],
-	["Game ended?", "Press S to close"],
+	["Out? Press S", "Safe? Next pitch", "Out"],
+	["Three outs", "Press S to bat", "Bat"],
+	["New game?", "Press S to start", "Start"],
+	["Reset game?", "Press S to reset", "Yes"],
+	["Game ended?", "Press S to close", "Close"],
 ];
-// What a press of S does now, under its letter; "Play" (holding it) otherwise.
-const S_NOW = [, "Out", "Bat", "Start", "Yes", "Close"];
 const ZONE_LABEL = ["Ball", "Strike", "Foul"];
 const KEY = { up: 0, select: 1, down: 2 };
 const ACT = { FIELD: 0, BAT: 1, HBP: 2, OUT: 3, MINUS: 4, PITCHER: 5, PHONE: 6, NEW: 7, UNLINK: 8, RESET: 9, PICK: 10 };
 
-const L = shape.layout(render.width, render.height);
+const L = shape.layout;
 let menu = null; // { title, items: [[label, act, arm]], at }
 let prompt = PROMPT.NONE;
 let notice = "";
@@ -54,7 +52,6 @@ let promptAt = 0;
 const timers = {}; // prompt, notice, flash, anim, idle
 let tinted = false;
 let lightOn = false;
-let drawn = false;
 let lastQuiet = -1;
 
 // Keep the light on during active play, but release it after 15 min idle.
@@ -63,9 +60,8 @@ function wake() {
 		watch.light(true);
 		lightOn = true;
 	}
-	if (timers.idle) cancel(timers.idle);
+	cancel(timers.idle);
 	timers.idle = ring(IDLE_LIGHT_MS, () => {
-		timers.idle = null;
 		lightOn = false;
 		watch.light(false);
 	});
@@ -148,29 +144,27 @@ function animate(fx) {
 	let ms = 0;
 	for (const k in fx) if (fx[k] !== undefined && MS[k]) ms = Math.max(ms, MS[k]);
 	anim = ms ? { ...fx, ms, start: Date.now() } : null;
-	const holdOnly = !menu && ((!prev && anim?.hold !== undefined && ms === MS.hold) || (!anim && prev?.hold !== undefined && prev.ms === MS.hold));
-	frame(!holdOnly);
+	frame(prev || anim?.hold === undefined); // a hold on its own draws only its key
 }
 
 // What a press of S does, when it isn't Strike; and whether Up and Down do
 // nothing (1), or move through the order (2).
-const selectNow = () => S_NOW[prompt] ?? (game.play.batting ? "Field" : null);
+const selectNow = () => PROMPT_WORDS[prompt]?.[2] ?? (game.play.batting ? "Field" : null);
 const keysOff = () => (prompt > PROMPT.OUT ? 1 : atBat() ? 2 : game.play.batting);
 
 function frame(full) {
-	if (timers.anim) cancel(timers.anim);
-	timers.anim = null;
+	cancel(timers.anim);
 	const now = Date.now(), prev = anim, elapsed = prev ? now - prev.start : 0;
 	if (prev && elapsed >= prev.ms) anim = null;
 
-	if (full === true || menu) {
+	if (full || menu) {
 		redraw();
 	} else {
 		const sNow = selectNow(), sOnly = keysOff();
 		if (!anim) {
-			if (!prev || prev.slide || prev.sweep || prev.drain || !shape.drawButtons(L, -1, 1, sNow, sOnly)) redraw();
+			if (!prev || prev.slide || prev.sweep || prev.drain || !shape.drawButtons(-1, 1, sNow, sOnly)) redraw();
 		} else if (anim.hold !== undefined) {
-			shape.drawButtons(L, anim.hold, Math.min(1, elapsed / MS.hold), sNow, sOnly);
+			shape.drawButtons(anim.hold, Math.min(1, elapsed / MS.hold), sNow, sOnly);
 		} else if (anim.drain && prompt === PROMPT.OUT && !anim.slide && !anim.sweep && (anim.key === undefined || elapsed < MS.key)) {
 			const pb = L.prompt ?? L.sentence, dx = pb.x + 10, dw = pb.w - 20, dy = pb.y + pb.h - 6;
 			render.begin(dx, dy, dw, 3);
@@ -206,11 +200,11 @@ function drawMound() {
 	const tone = words[2];
 	render.begin();
 	render.fillRectangle(C.paper, 0, 0, render.width, render.height);
-	if (!atBat()) shape.gauge(L, tone, anim?.sweep ? eased(MS.sweep) : 1);
+	if (!atBat()) shape.gauge(tone, anim?.sweep ? eased(MS.sweep) : 1);
 	const held = anim ? Date.now() - anim.start : 0;
 	const sNow = selectNow(), sOnly = keysOff(), up = atBat();
-	if (anim && anim.hold !== undefined) shape.buttons(L, anim.hold, Math.min(1, held / MS.hold), sNow, sOnly);
-	else shape.buttons(L, anim && anim.key !== undefined && held < MS.key ? anim.key : -1, 1, sNow, sOnly);
+	if (anim && anim.hold !== undefined) shape.buttons(anim.hold, Math.min(1, held / MS.hold), sNow, sOnly);
+	else shape.buttons(anim && anim.key !== undefined && held < MS.key ? anim.key : -1, 1, sNow, sOnly);
 
 	// Name, and the link in words.
 	const no = up && game.batters[p.up];
@@ -247,13 +241,7 @@ function drawMound() {
 	if (ww) {
 		const short = ww.at(-1);
 		const tries = [of ? `${of} · ${ww[0]}` : ww[0], ...ww.slice(0, -1), of ? `${of} · ${short}` : short, short];
-		line = short;
-		for (let i = 0; i < tries.length; i++) {
-			if (width(tries[i], F.of) <= L.of.w) {
-				line = tries[i];
-				break;
-			}
-		}
+		line = tries.find((t) => width(t, F.of) <= L.of.w) ?? short;
 	}
 	if (!prompt || !L.prompt) text(line, F.of, ww && link.state === link.STATE.OFFLINE ? C.warn : C.muted, L.of.x, L.of.y, L.of.w, "center");
 
@@ -261,7 +249,7 @@ function drawMound() {
 	const s = L.sentence;
 	if (!prompt && !notice) {
 		const lh = s.h >> 1;
-		let sf = L.fSentence;
+		let sf = F.sentence;
 		if (width(a, sf) > s.w || width(b, sf) > s.w) sf = F.sentenceSmall;
 		if (width(a, sf) > s.w || width(b, sf) > s.w) (words = sentence(true)), (a = words[0]), (b = words[1]); // still too wide: the shorter wording...
 		while (width(a, sf) > s.w && a.includes(" ")) {
@@ -279,7 +267,7 @@ function drawMound() {
 
 	// Balls-strikes, then three out dots, filled or outlined; the inning at
 	// the right (on Round 2 it's with the status).
-	if (L.showRow && !up) {
+	if (!up) {
 		const r = L.row, bs = `${p.balls}-${p.strikes}`, bw = width(bs, F.row);
 		if (L.ruleY) render.fillRectangle(C.track, r.x, L.ruleY, r.w, 1);
 		let x = L.round ? r.x + ((r.w - bw - 40) >> 1) : r.x;
@@ -295,7 +283,7 @@ function drawMound() {
 
 	// A touch says what it counted, beside its letter, for a moment.
 	if (flash) {
-		const l = shape.letterAt(L, flash[0]);
+		const l = shape.letterAt(flash[0]);
 		const x = (L.round ? l.x - 12 : L.contentW - 4) - 70;
 		render.drawRoundRect(x, l.y - 13, 70, 26, C.ink, 6);
 		text(flash[1], F.row, C.paper, x, l.y - 13, 70, "center");
@@ -308,7 +296,7 @@ function drawMound() {
 		const box = L.prompt ?? s;
 		const rx = box.x, rw = box.w, ry = box.y + rise, rh = box.h;
 		render.drawRoundRect(rx, ry, rw, rh, C.ink, 6);
-		const pf = width(pa, L.fSentence) > rw - 8 ? F.sentenceSmall : L.fSentence;
+		const pf = width(pa, F.sentence) > rw - 8 ? F.sentenceSmall : F.sentence;
 		const innerH = prompt === PROMPT.OUT ? rh - 8 : rh;
 		const pairH = pf.height + F.status.height - 4;
 		const py = ry + ((innerH - pairH) >> 1) - 4;
@@ -346,7 +334,7 @@ function drawMenu() {
 		const label = menu.items[i][2] ? armLabel(menu.items[i][2]) : menu.items[i][0];
 		const y = L.round ? ((H - rowH) >> 1) + (i - menu.at) * rowH : headH + 6 + (i - first) * rowH;
 		if (y < headH || y + rowH > H - (L.round ? 14 : 4)) continue;
-		const inset = shape.menuInset ? shape.menuInset(y, rowH) : 10, w = W - inset * 2;
+		const inset = shape.menuInset(y, rowH), w = W - inset * 2;
 		// A label too wide for its row drops a size; on the round edge, where
 		// even that won't fit, the row is left out rather than cut to "Tak…".
 		const f = width(label, F.menu) <= w ? F.menu : F.row;
@@ -380,10 +368,9 @@ function redraw() {
 
 // A prompt, notice or flash, cleared after `ms` (never, without it).
 function later(name, ms) {
-	if (timers[name]) cancel(timers[name]);
+	cancel(timers[name]);
 	timers[name] = ms
 		? ring(ms, () => {
-				timers[name] = null;
 				if (name === "prompt") prompt = PROMPT.NONE;
 				else if (name === "notice") notice = "";
 				else flash = null;
@@ -431,38 +418,21 @@ function finish(ev, fx = {}) {
 function pitch(type, key) {
 	if (game.play.batting) return say("Not counted");
 	const fx = { key };
-	const pr = game.pitcher, before = game.headline(), countBefore = game.play.count;
-	const ev = game.pitch(type);
-	const now = game.headline(), count = game.play.count;
-	if (pr.limit && pr.sport === SPORT.SOFTBALL) {
-		if (now !== before && now >= pr.limit) {
-			haptics.limit();
-			light(TINT.red);
-			fx.sweep = 1;
-		} else if (now !== before && pr.limit - now === 1) {
-			haptics.buzz(haptics.PAT.NEAR);
-		} else {
-			haptics.tick(type);
-			if (now < pr.limit) light(TINT.white);
-		}
-	} else if (pr.limit) {
-		const crossed = pr.bands.some((b) => countBefore < b.pitch && b.pitch <= count);
-		if (countBefore < pr.limit && count >= pr.limit) {
-			haptics.limit();
-			light(TINT.red);
-			fx.sweep = 1;
-		} else if (crossed) {
-			haptics.buzz(haptics.PAT.BAND);
-			light(TINT.orange);
-		} else if (Math.min(game.nextBand(count)?.pitch ?? pr.limit, pr.limit) - count === 2) {
-			haptics.buzz(haptics.PAT.NEAR);
-		} else {
-			haptics.tick(type);
-			if (count < pr.limit) light(TINT.white);
-		}
+	const pr = game.pitcher, limit = pr.limit, soft = pr.sport === SPORT.SOFTBALL;
+	const before = game.headline(), ev = game.pitch(type), now = game.headline();
+	// Softball alarms again at each inning past the limit.
+	if (limit && now > before && now >= limit && (soft || before < limit)) {
+		haptics.limit();
+		light(TINT.red);
+		fx.sweep = 1;
+	} else if (limit && pr.bands.some((b) => before < b.pitch && b.pitch <= now)) {
+		haptics.buzz(haptics.PAT.BAND);
+		light(TINT.orange);
+	} else if (limit && now > before && Math.min(game.nextBand(now)?.pitch ?? limit, limit) - now === (soft ? 1 : 2)) {
+		haptics.buzz(haptics.PAT.NEAR);
 	} else {
 		haptics.tick(type);
-		light(TINT.white);
+		if (!limit || now < limit) light(TINT.white);
 	}
 	finish(ev, fx);
 }
@@ -471,8 +441,7 @@ function pitch(type, key) {
 // limit; a band's orange passes.
 function relight() {
 	const pr = game.pitcher;
-	const at = pr.sport === SPORT.SOFTBALL ? game.headline() : game.play.count;
-	if (pr.limit && at >= pr.limit) return light(TINT.red);
+	if (pr.limit && game.headline() >= pr.limit) return light(TINT.red);
 	haptics.acknowledge(); // under the limit again: its alarm is over
 	light(TINT.white);
 }
@@ -591,7 +560,7 @@ export function click(type) {
 	}
 	if (type === "back") {
 		if (prompt) return showPrompt(PROMPT.NONE); // "not yet"
-		if (timers.idle) cancel(timers.idle);
+		cancel(timers.idle);
 		light(TINT.white); // everything is saved as it happens
 		watch.light(false);
 		return watch.exit();
@@ -638,14 +607,14 @@ function showFlash(key, words) {
 // The band a point is in (0 Ball, 1 Strike, 2 Foul): the full width, split
 // halfway between the letters, so a tap on or beside a letter is that pitch.
 function tapped(p) {
-	if (shape.onGlass && !shape.onGlass(L, p)) return;
+	if (shape.onGlass && !shape.onGlass(p)) return;
 	wake();
-	const y1 = shape.letterAt(L, 1).y;
-	const z = p.y < (shape.letterAt(L, 0).y + y1) >> 1 ? 0 : p.y < (y1 + shape.letterAt(L, 2).y) >> 1 ? 1 : 2;
+	const y1 = shape.letterAt(1).y;
+	const z = p.y < (shape.letterAt(0).y + y1) >> 1 ? 0 : p.y < (y1 + shape.letterAt(2).y) >> 1 ? 1 : 2;
 	haptics.acknowledge();
 	if (prompt > PROMPT.OUT) return;
 	showFlash(z, ZONE_LABEL[z]);
-	pitch(z === 0 ? PITCH.BALL : z === 1 ? PITCH.STRIKE : PITCH.FOUL, z);
+	pitch(z, z); // the same numbers as PITCH and KEY
 }
 
 function startTouch() {
@@ -670,13 +639,7 @@ function startTouch() {
 			if (held < TAP_MIN_MS || held > TAP_MAX_MS || menu) return;
 			if (!moved) tapped(s);
 			// A swipe across, like the ball leaving the bat: In play.
-			else if (Math.abs(last.x - s.x) >= SWIPE_X && Math.abs(last.y - s.y) < SWIPE_Y) {
-				wake();
-				haptics.acknowledge();
-				if (prompt > PROMPT.OUT) return;
-				showFlash(KEY.select, "In play");
-				pitch(PITCH.IN_PLAY);
-			}
+			else if (Math.abs(last.x - s.x) >= SWIPE_X && Math.abs(last.y - s.y) < SWIPE_Y) longPress("select");
 		},
 	});
 }
@@ -721,18 +684,13 @@ export function start() {
 	// The light stays on while active: a coach glances between pitches,
 	// and a dark screen means a press or tap just to read it.
 	wake();
-	if (game.inProgress() && game.changedAt && Date.now() - game.changedAt > STALE_GAME_S * 1000) prompt = PROMPT.NEW_GAME;
+	if (game.inProgress() && game.changedAt && Date.now() - game.changedAt > STALE_GAME_MS) prompt = PROMPT.NEW_GAME;
 	if (device.sensor?.Touch) startTouch();
 	watch.addEventListener("minutechange", () => {
 		const qt = Natives.quiet_time();
-		if (!drawn) {
-			drawn = true;
-			lastQuiet = qt;
-			redraw();
-			glance();
-		} else if (qt !== lastQuiet || (link.waiting() && link.linked())) {
-			lastQuiet = qt;
-			redraw();
-		}
+		if (qt === lastQuiet && !(link.waiting() && link.linked())) return;
+		lastQuiet = qt;
+		redraw();
+		glance();
 	});
 }

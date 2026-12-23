@@ -42,6 +42,7 @@ export function ring(ms, fn) {
 }
 
 export function cancel(t) {
+	if (!t) return;
 	t.fn = null; // due at this same moment
 	list = list.filter((x) => x !== t);
 }

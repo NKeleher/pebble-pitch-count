@@ -6,7 +6,7 @@
 // Pitches count only while we field. Three outs hands the game to our
 // batters, and nothing counts until the coach takes the field again.
 //
-// A port of the C app's game.c, function for function. No screen, no clock
+// No screen, no clock
 // but Date.now(), no storage but localStorage: Node can run it in tests.
 //
 // Read arrays by index, not `const [a, b] =` or `for...of`: on the watch
@@ -50,8 +50,8 @@ const PLAY_KEYS = Object.keys({
 // inning 1. up: who's at bat, from 0, or who leads off while we field.
 // batted: how far `up` has gone from the leadoff batter; 0, no one has batted.
 const unpack = (a) => {
-	const p = {}, ok = Array.isArray(a);
-	for (let i = 0; i < PLAY_KEYS.length; i++) p[PLAY_KEYS[i]] = (ok && +a[i]) || 0;
+	const p = {};
+	for (let i = 0; i < PLAY_KEYS.length; i++) p[PLAY_KEYS[i]] = +a?.[i] || 0;
 	p.inning ||= 1;
 	return p;
 };
@@ -101,13 +101,13 @@ export function load() {
 	if (saved?.v !== VERSION) return;
 	// Before 1.3.0 these were arrays: String() makes them the same text.
 	play = unpack(String(saved.p).split(","));
-	undoStack = Array.isArray(saved.u) ? saved.u.slice(-UNDO_MAX).map(String) : [];
+	undoStack = saved.u.map(String);
 	changedAt = saved.t || 0;
 	batters = saved.o ? saved.o.split(",") : [];
-	const r = Array.isArray(saved.r) ? saved.r : [];
+	const r = saved.r;
 	pitcher.number = r[4] | 0;
 	away = r[5] | 0;
-	setPitcher(typeof r[0] === "string" ? r[0] : "", r[1] | 0, typeof r[2] === "string" ? r[2] : "", r[3] | 0, false);
+	setPitcher(r[0], r[1], r[2], r[3], false);
 }
 
 function dropHistory() {
@@ -340,15 +340,12 @@ export function undo() {
 	return true;
 }
 
-const softballInns = (count) => Math.max(0, Math.min(Math.ceil(count - 1e-6), COUNT_MAX));
-const isPartialInning = (count, inns) => count > 0 && inns > Math.floor(count + 1e-6);
-
 // Dugout Relief's view. Adopting its count or inning drops the undo history,
 // since the watch's earlier states no longer describe the pitcher's game.
 export function adoptCount(count) {
 	if (pitcher.sport === SPORT.SOFTBALL) {
-		const inns = softballInns(count);
-		const partial = isPartialInning(count, inns) ? 1 : 0;
+		const inns = Math.min(Math.ceil(count - 1e-6), COUNT_MAX);
+		const partial = inns > Math.floor(count + 1e-6) ? 1 : 0;
 		const changed = inns !== play.inningsPitched;
 		const nextFielded = inns > 0 ? 1 : play.fieldedYet;
 		const nextPitched = changed ? partial : partial || play.pitchedThisInning;
@@ -452,24 +449,17 @@ export function adoptInning(inn, turn) {
 export function adoptPitcher(number, count, softball) {
 	if (number < pitcher.number) return false;
 	resetPitcherPlay();
-	if (softball) {
-		const inns = softballInns(count);
-		play.inningsPitched = inns;
-		if (inns > 0) play.fieldedYet = 1;
-		if (isPartialInning(count, inns)) play.pitchedThisInning = 1;
-	} else {
-		play.count = Math.max(0, Math.min(count | 0, COUNT_MAX));
-		if (play.count > 0) play.fieldedYet = 1;
-	}
 	pitcher.number = number;
 	pitcher.name = "";
+	pitcher.sport = softball ? SPORT.SOFTBALL : SPORT.BASEBALL;
+	adoptCount(count);
 	write(1);
 	return true;
 }
 
 /** bands: "21:1,36:2,51:3,66:4": the pitch where rest goes up, and to how many days. */
 export function setPitcher(name, limit, bands, sport, persist = true) {
-	const nextName = typeof name === "string" ? (name.length > NAME_LEN ? name.slice(0, NAME_LEN) : name) : pitcher.name;
+	const nextName = name.slice(0, NAME_LEN);
 	let changed = nextName !== pitcher.name || limit !== pitcher.limit || sport !== pitcher.sport;
 	pitcher.name = nextName;
 	pitcher.limit = limit;
@@ -477,43 +467,22 @@ export function setPitcher(name, limit, bands, sport, persist = true) {
 	if (typeof bands === "string" && bands !== bandsRaw) {
 		bandsRaw = bands;
 		changed = true;
-		const parsed = [];
-		if (bands) {
-			bands.split(",").forEach((part) => {
-				const sep = part.indexOf(":");
-				const pitch = Number.parseInt(sep < 0 ? part : part.slice(0, sep), 10) || 0;
-				if (pitch > 0) parsed.push({ pitch, days: sep < 0 ? 0 : Number.parseInt(part.slice(sep + 1), 10) || 0 });
-			});
-			parsed.sort((a, b) => a.pitch - b.pitch);
-		}
-		pitcher.bands = parsed;
+		pitcher.bands = (bands ? bands.split(",") : []).map((part) => {
+			const a = part.split(":");
+			return { pitch: +a[0], days: +a[1] };
+		}).sort((a, b) => a.pitch - b.pitch);
 	}
 	if (changed && persist) write(0);
 }
 
 /** Rest days a count would mean (pitch-count leagues). */
-export function restDays(pitches) {
-	let days = 0;
-	pitcher.bands.forEach((b) => {
-		if (pitches >= b.pitch) days = b.days;
-	});
-	return days;
-}
+export const restDays = (pitches) => pitcher.bands.findLast((b) => pitches >= b.pitch)?.days ?? 0;
 
-/** The next band above `count`, or null when none is left. */
-export function nextBand(count) {
-	return pitcher.bands.find((b) => b.pitch > count) ?? null;
-}
+/** The next band above `count`, if any is left. */
+export const nextBand = (count) => pitcher.bands.find((b) => b.pitch > count);
 
-/** The highest band the current batter has crossed since their first pitch, or 0. */
-export function bandCrossedMidBatter() {
-	if (!play.batterOpen) return 0;
-	let crossed = 0;
-	pitcher.bands.forEach((b) => {
-		if (play.batterFirst < b.pitch && b.pitch <= play.count) crossed = b.pitch;
-	});
-	return crossed;
-}
+/** The current batter has crossed a band since their first pitch. */
+export const bandCrossedMidBatter = () => !!play.batterOpen && pitcher.bands.some((b) => play.batterFirst < b.pitch && b.pitch <= play.count);
 
 /** The number the big display shows: pitches, or innings in softball. */
 export function headline() {

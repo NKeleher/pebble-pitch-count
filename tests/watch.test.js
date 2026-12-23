@@ -225,9 +225,9 @@ test("game.js: 40-pitch game, walks, Ks, fouls, in-play, 3 outs, Little League r
 	// Reach pitch 20 (batter starts at 20), next pitch 21 crosses 21-pitch band mid-batter
 	while (game.play.count < 19) game.pitch(game.PITCH.IN_PLAY);
 	game.pitch(game.PITCH.BALL); // pitch 20, batterFirst = 20
-	assert.equal(game.bandCrossedMidBatter(), 0);
+	assert.equal(game.bandCrossedMidBatter(), false);
 	game.pitch(game.PITCH.BALL); // pitch 21, still same batter
-	assert.equal(game.bandCrossedMidBatter(), 21);
+	assert.equal(game.bandCrossedMidBatter(), true);
 	assert.equal(game.restDays(game.play.batterFirst), 0);
 
 	// Finish to 40 pitches

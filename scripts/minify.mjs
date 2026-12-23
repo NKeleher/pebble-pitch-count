@@ -31,7 +31,7 @@ const OWN = [
 	"balls", "strikes", "outs", "inningsPitched", "batterOpen", "pitchedThisInning", "batting", "fieldedYet", "batted",
 	"pitch", "days", "items", "drain", "hold", "slide", "sweep", "anim", "idle",
 	"paper", "ink", "fill", "warn", "error", "muted", "track",
-	"status", "row", "sentence", "sentenceSmall", "letter", "menu", "contentW", "fSentence", "glyphR", "ruleY", "showRow", "bar", "prompt",
+	"status", "row", "sentence", "sentenceSmall", "letter", "menu", "contentW", "ruleY", "bar", "prompt",
 ];
 
 const files = readdirSync(from).filter((f) => f.endsWith(".js"));

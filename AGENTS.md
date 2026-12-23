@@ -31,8 +31,8 @@ circular).
 | `src/embeddedjs/clock.js` | Every timer in the app (`ring`, `cancel`), on one system timer. |
 | `src/embeddedjs/haptics.js` | Vibration patterns (`pebble/vibes`) and 20 s daily-limit repeat timer. |
 | `src/embeddedjs/ink.js` | Poco `render`, 64-color tokens `C`, fonts `F`, `width()`, and `text()` truncation helper. |
-| `src/embeddedjs/shape-rect.js` | `emery` rectangular layout, horizontal notched gauge, and 34px right Action Bar. |
-| `src/embeddedjs/shape-round.js` | `gabbro` circular layout, 300° outer arc gauge with cached radial notches, chord-fitted stack, and perimeter `B`/`S`/`F` glyphs. |
+| `src/embeddedjs/shape-rect.js` | `emery` positions in pixels (`layout`), horizontal notched gauge, and 34px right Action Bar. |
+| `src/embeddedjs/shape-round.js` | `gabbro` positions in pixels (`layout`), 300° outer arc gauge with cached radial notches, and perimeter `B`/`S`/`F` glyphs. |
 | `src/embeddedjs/manifest.json` | Maps platform module `"shape"` (`shape-rect` vs. `shape-round`), compiles `BigShoulders-100` bitmap digits, declares C FFI functions. |
 | `src/c/mdbl.c` | C `main()` launching the Moddable machine with `fxBuildFFI`. |
 | `src/c/natives.c` | Minimal C FFI exposed as `Natives.*` (`light_color`, `quiet_time`, `touch_enabled`, `glance_put`, `glance_show`). |
@@ -90,7 +90,7 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
     again. `game.inning()` is the page's number; `play.inning` is the last inning
     we fielded, one behind it while an away team bats.
   - Never commit a `localhost` relay override in `src/embeddedjs/link.js`;
-    `RELAY` must stay `{ host: "dugoutrelief.com", secure: true }`.
+    `BASE` must stay `https://dugoutrelief.com/api/v1/watch/`.
 - **Privacy:** The watch link carries uniform numbers (`#12`), counts,
   `batterFirst`, pitching changes, inning, sport, limits, rest bands, who can
   come in (`arms`), who bats (`order`, `batsFirst`), and the at-bat (`play`:
