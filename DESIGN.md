@@ -529,6 +529,8 @@ Full-screen Relief Green (`#005555`) list opened by long-pressing Down:
   `#005555` text. `emery` shows a 5-row scrolling window; `gabbro` centers the
   selected item on the widest horizontal chord.
 - **Navigation:** Up/Down move selection, Select runs the item, Back closes.
+  It opens on the first row, or on `New pitcher` while the sentence says
+  `Change pitchers`.
 
 ### Balls-Strikes & Out Dots Row
 

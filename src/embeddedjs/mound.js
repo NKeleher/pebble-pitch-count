@@ -471,17 +471,20 @@ function openMenu() {
 	items.push(["Take off 1 pitch", ACT.MINUS]);
 	// Linked, Dugout Relief says who can come in. Until it has, changes are made
 	// there; the line stays, so the coach knows where it went.
+	const change = items.length;
 	if (!link.linked() || link.canPick()) items.push(["New pitcher", ACT.PITCHER]);
 	else items.push(["Change pitcher on phone", ACT.PHONE]);
 	// Offer Reset game in place of New game while counts haven't reached Dugout Relief.
 	if ((!link.linked() && game.inProgress()) || (link.linked() && link.waiting() > 0)) items.push(["Reset game", ACT.RESET]);
 	else items.push(["New game", ACT.NEW]);
 	if (link.linked()) items.push(["Unlink phone", ACT.UNLINK]);
-	show("Menu", items);
+	// The sentence says "Change pitchers": start there.
+	const p = game.play;
+	show("Menu", items, game.atLimit() && !game.pitcher.sport && !p.batterOpen && !p.batting ? change : 0);
 }
 
-function show(title, items) {
-	menu = { title, items, at: 0 };
+function show(title, items, at = 0) {
+	menu = { title, items, at };
 	anim = null;
 	redraw();
 }
