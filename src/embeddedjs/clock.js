@@ -16,6 +16,10 @@ let list = [], timer = null, timerAt = 0, busy = false;
 // Milliseconds from now; ticks wrap, so | 0.
 const until = (at) => (at - Time.ticks) | 0;
 
+/** Milliseconds since `at`, a Time.ticks. For anything short, never Date.now():
+ *  on SDK 4.44 it can drop back a second for up to 100 ms as each one turns. */
+export const since = (at) => -until(at);
+
 function arm() {
 	let ms = HOUR;
 	for (const t of list) ms = Math.min(ms, until(t.at));

@@ -606,7 +606,7 @@ test("clock.js: many timers on one system timer, never moved once due", async ()
 		globalThis.__ticks = end;
 	};
 	try {
-		const { ring, cancel } = await import("../src/embeddedjs/clock.js?own");
+		const { ring, cancel, since } = await import("../src/embeddedjs/clock.js?own");
 		const rang = [];
 		ring(100, () => rang.push("b"));
 		ring(20, () => rang.push("a"));
@@ -634,8 +634,10 @@ test("clock.js: many timers on one system timer, never moved once due", async ()
 		globalThis.__ticks = 2 ** 31 - 10;
 		sys.at = globalThis.__ticks + 5;
 		run(6);
+		const before = globalThis.__ticks - 100;
 		ring(40, () => rang.push("past the wrap"));
 		run(60);
+		assert.equal(since(before), 160);
 		assert.equal(rang.at(-1), "past the wrap");
 		assert.equal(made, 1);
 	} finally {

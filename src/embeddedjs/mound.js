@@ -10,12 +10,13 @@
 // anywhere across the screen, is that pitch; a swipe across is In play.
 //
 // Natives.* are the C calls in src/c/natives.c.
-import { cancel, ring } from "clock";
+import { cancel, ring, since } from "clock";
 import * as game from "game";
 import * as haptics from "haptics";
 import { C, F, render, text, width } from "ink";
 import * as link from "link";
 import * as shape from "shape";
+import Time from "time";
 
 const PITCH = game.PITCH, EV = game.EV, SPORT = game.SPORT;
 
@@ -146,7 +147,7 @@ function animate(fx) {
 	const prev = anim;
 	let ms = 0;
 	for (const k in fx) if (fx[k] !== undefined && MS[k]) ms = Math.max(ms, MS[k]);
-	anim = ms ? { ...fx, ms, start: Date.now() } : null;
+	anim = ms ? { ...fx, ms, start: Time.ticks } : null;
 	frame(prev || anim?.hold === undefined); // a hold on its own draws only its key
 }
 
@@ -157,7 +158,7 @@ const keysOff = () => (prompt > PROMPT.OUT ? 1 : atBat() ? 2 : game.play.batting
 
 function frame(full) {
 	cancel(timers.anim);
-	const now = Date.now(), prev = anim, elapsed = prev ? now - prev.start : 0;
+	const prev = anim, elapsed = prev ? since(prev.start) : 0;
 	if (prev && elapsed >= prev.ms) anim = null;
 
 	if (full || menu) {
@@ -172,7 +173,7 @@ function frame(full) {
 			const pb = L.prompt ?? L.sentence, dx = pb.x + 10, dw = pb.w - 20, dy = pb.y + pb.h - 6;
 			render.begin(dx, dy, dw, 3);
 			render.fillRectangle(C.ink, dx, dy, dw, 3);
-			render.fillRectangle(C.track, dx, dy, Math.round(dw * Math.max(0, 1 - (now - promptAt) / MS.drain)), 3);
+			render.fillRectangle(C.track, dx, dy, Math.round(dw * Math.max(0, 1 - since(promptAt) / MS.drain)), 3);
 			render.end();
 		} else {
 			if (anim.slide && elapsed >= MS.slide) anim.slide = 0;
@@ -194,7 +195,7 @@ function frame(full) {
 }
 
 // 0 to 1 over `ms`, slowing into place.
-const eased = (ms) => 1 - (1 - Math.min(1, (Date.now() - anim.start) / ms)) ** 3;
+const eased = (ms) => 1 - (1 - Math.min(1, since(anim.start) / ms)) ** 3;
 
 // ── Drawing ──────────────────────────────────────────────────────────────────
 function drawMound() {
@@ -205,7 +206,7 @@ function drawMound() {
 	render.fillRectangle(C.paper, 0, 0, render.width, render.height);
 	const over = game.atLimit(); // red whatever the sentence is about
 	if (!atBat()) shape.gauge(over ? C.error : tone, anim?.sweep ? eased(MS.sweep) : 1);
-	const held = anim ? Date.now() - anim.start : 0;
+	const held = anim ? since(anim.start) : 0;
 	const sNow = selectNow(), sOnly = keysOff(), up = atBat();
 	if (anim && anim.hold !== undefined) shape.buttons(anim.hold, Math.min(1, held / MS.hold), sNow, sOnly);
 	else shape.buttons(anim && anim.key !== undefined && held < MS.key ? anim.key : -1, 1, sNow, sOnly);
@@ -309,7 +310,7 @@ function drawMound() {
 		text(pb, sf, C.track, rx, py + pf.height - 2, rw, "center");
 		// Out on the play? runs out: an empty bar is "not out".
 		if (prompt === PROMPT.OUT) {
-			const left = Math.max(0, 1 - (Date.now() - promptAt) / MS.drain);
+			const left = Math.max(0, 1 - since(promptAt) / MS.drain);
 			render.fillRectangle(C.track, rx + 10, ry + rh - 6, Math.round((rw - 20) * left), 3);
 		}
 	} else if (notice) {
@@ -388,7 +389,7 @@ function later(name, ms) {
 
 function showPrompt(p, fx) {
 	prompt = p;
-	promptAt = Date.now();
+	promptAt = Time.ticks;
 	// No answer to Out? in 2.5 s: not an out.
 	later("prompt", p === PROMPT.OUT ? MS.drain : 0);
 	animate(p ? { ...fx, slide: 1, drain: p === PROMPT.OUT || undefined } : { ...fx });
@@ -654,7 +655,7 @@ function startTouch() {
 				last = p;
 				// Not under the menu, and not in a pocket during our at-bats.
 				if (!start) {
-					if (!menu && !game.play.batting && Natives.touch_enabled()) start = { x: p.x, y: p.y, at: Date.now() };
+					if (!menu && !game.play.batting && Natives.touch_enabled()) start = { x: p.x, y: p.y, at: Time.ticks };
 					moved = false;
 				} else if (Math.abs(p.x - start.x) > TAP_SLOP || Math.abs(p.y - start.y) > TAP_SLOP) {
 					moved = true; // a drag or a brush, not a tap
@@ -662,7 +663,7 @@ function startTouch() {
 				return;
 			}
 			if (!start) return; // the finger lifted
-			const s = start, held = Date.now() - s.at;
+			const s = start, held = since(s.at);
 			start = null;
 			if (held < TAP_MIN_MS || held > TAP_MAX_MS || menu) return;
 			if (!moved) tapped(s);
