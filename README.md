@@ -9,9 +9,10 @@ baseball and softball coaches, built for **Pebble Time 2 (`emery`)** and
 it with the [Dugout Relief](https://dugoutrelief.com) web app using an 8-digit
 code—no account required—or use it standalone offline in the dugout.
 
-| Pebble Time 2 | Finish the batter | Pebble Time Round 2 | Softball innings |
+| To the limit, and a new pitcher | Finish the batter | At bat | Softball innings |
 | :---: | :---: | :---: | :---: |
-| ![Pebble Time 2 count](screenshots/emery_1-count.png) | ![Pebble Time 2 finish batter](screenshots/emery_2-finish-batter.png) | ![Pebble Time Round 2 count](screenshots/gabbro_1-count.png) | ![Pebble Time Round 2 softball](screenshots/gabbro_5-softball.png) |
+| ![Pebble Time 2: three pitches to the limit, a new pitcher, three outs, then our batters](screenshots/emery_1-game.gif) | ![Pebble Time 2: finish the batter](screenshots/emery_3-finish-batter.png) | ![Pebble Time 2: who's at bat, on deck and in the hole](screenshots/emery_4-at-bat.png) | ![Pebble Time 2: softball innings](screenshots/emery_5-softball.png) |
+| ![Pebble Time Round 2: the same half inning](screenshots/gabbro_1-game.gif) | ![Pebble Time Round 2: finish the batter](screenshots/gabbro_3-finish-batter.png) | ![Pebble Time Round 2: who's at bat, on deck and in the hole](screenshots/gabbro_4-at-bat.png) | ![Pebble Time Round 2: softball innings](screenshots/gabbro_5-softball.png) |
 
 ## What it does
 

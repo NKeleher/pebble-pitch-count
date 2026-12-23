@@ -35,9 +35,15 @@ Controls:
 Built for Pebble Time 2 and Pebble Time Round 2. Free, with no account or ads. Limits come from Dugout Relief defaults or your own settings—always confirm with your league rules.
 <!-- description:end -->
 
-## Release Notes (`1.0.0`)
+## Release Notes (`1.4.0`)
 
-Initial release for Pebble Time 2 and Pebble Time Round 2. Tracks baseball pitches, Little League finish-the-batter rest brackets, and softball innings, standalone or linked to dugoutrelief.com with an 8-digit code.
+- Your phone and your watch now share one at-bat: balls, strikes, outs, the inning, and who's up. Change it on either.
+- At the limit, the menu opens on New pitcher.
+- A pitch counted on your phone that reaches the limit now sets off the watch's limit alarm.
+- Next and Prev at bat no longer buzz: a buzz means a pitch or a warning.
+- New pitcher (without a phone linked) and Unlink phone ask first.
+- Easier to read on Pebble Time Round 2, with room for longer names.
+- Fixed: a tap could be missed, and animations could jump.
 
 ## Visual Assets
 
@@ -47,13 +53,13 @@ Initial release for Pebble Time 2 and Pebble Time Round 2. Tracks baseball pitch
 | Large icon | `store/icon-144.png` | `144×144` | CloudPebble / Developer Dashboard / CI |
 | Emery banner | `store/banner-emery.png` | `720×320` | Developer Dashboard (Edit listing) |
 | Gabbro banner | `store/banner-gabbro.png` | `720×320` | Developer Dashboard (Edit listing) |
-| Emery screenshots (5) | `screenshots/emery_*.png` | `200×228` | CloudPebble / Developer Dashboard / CI |
-| Gabbro screenshots (5) | `screenshots/gabbro_*.png` | `260×260` | CloudPebble / Developer Dashboard / CI |
+| Emery GIF and screenshots (5, in order) | `screenshots/emery_*` | `200×228` | CloudPebble / Developer Dashboard |
+| Gabbro GIF and screenshots (5, in order) | `screenshots/gabbro_*` | `260×260` | CloudPebble / Developer Dashboard |
 | Launcher menu icon | `resources/images/menu-icon.png` | `25×25` | Bundled in `.pbw` (`package.json`) |
 
 ## Publishing Notes
 
 - **Primary route (CloudPebble):** CloudPebble auto-pulls from `main`. Run **Build**, open **Publish**, paste the fields above, upload icons and screenshots, and click **Publish to App Store**. Then open the Developer Dashboard link from the confirmation page -> **Edit** -> add `Website URL` (`https://dugoutrelief.com`) and the two `720×320` banners.
-- **Alternative route (CI):** Run the manual **Publish to Pebble Appstore** workflow (`.github/workflows/publish.yml`) from `main` with `release_notes` set. It uploads to the Appstore ID above, so it can't make a second app, and needs no secret: the Developer Dashboard trusts it under **Settings**, **Publish from GitHub Actions**. Change screenshots in the dashboard.
+- **Alternative route (CI):** Run the manual **Publish to Pebble Appstore** workflow (`.github/workflows/publish.yml`) from `main` with `release_notes` set. It uploads to the Appstore ID above, so it can't make a second app, and needs no secret: the Developer Dashboard trusts it under **Settings**, **Publish from GitHub Actions**. It doesn't send screenshots: change them in the dashboard (**Edit**), five for each watch, the GIF counting as one.
 - **One app only:** CloudPebble finds the app by UUID, and a UUID the account doesn't have makes a second app. Check that Settings shows the UUID above and that Publish says **Publish Update**. If not, stop and pull from GitHub.
 - **Future releases:** Bump `version` in `package.json` before publishing (`1.0.1`, `1.1.0`, etc.); each version number can only be published once.
