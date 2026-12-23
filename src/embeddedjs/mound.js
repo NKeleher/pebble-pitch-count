@@ -19,7 +19,7 @@ import * as shape from "shape";
 
 const PITCH = game.PITCH, EV = game.EV, SPORT = game.SPORT;
 
-const TINT = { red: 0xff0000, orange: 0xff5500, white: 0xffffff };
+const TINT = { red: 0xff0000, orange: 0xff5500, none: 0 }; // none: the coach's own colour
 const STALE_GAME_MS = 6 * 60 * 60 * 1000; // a game left this long is probably over
 const IDLE_LIGHT_MS = 15 * 60 * 1000; // turn backlight off if forgotten open after a game
 // A tap counts when it is deliberate: held this long, and barely moved.
@@ -28,7 +28,7 @@ const TAP_MAX_MS = 800;
 const TAP_SLOP = 16;
 const SWIPE_X = 60; // across at least this far, and drifting less than SWIPE_Y
 const SWIPE_Y = 40;
-const PROMPT = { NONE: 0, OUT: 1, INNING: 2, NEW_GAME: 3, RESET: 4, ENDED: 5 };
+const PROMPT = { NONE: 0, OUT: 1, INNING: 2, NEW_GAME: 3, RESET: 4, ENDED: 5, PITCHER: 6, UNLINK: 7 };
 // Each prompt says what S does, as the bar labels it, and what else happens.
 // Back answers "not yet".
 const PROMPT_WORDS = [
@@ -38,10 +38,12 @@ const PROMPT_WORDS = [
 	["New game?", "Press S to start", "Start"],
 	["Reset game?", "Press S to reset", "Yes"],
 	["Game ended?", "Press S to close", "Close"],
+	["New pitcher?", "Press S to start", "Start"],
+	["Unlink phone?", "Press S to unlink", "Yes"],
 ];
 const ZONE_LABEL = ["Ball", "Strike", "Foul"];
 const KEY = { up: 0, select: 1, down: 2 };
-const ACT = { FIELD: 0, BAT: 1, HBP: 2, OUT: 3, MINUS: 4, PITCHER: 5, PHONE: 6, NEW: 7, UNLINK: 8, RESET: 9, PICK: 10 };
+const ACT = { TURN: 0, HBP: 1, OUT: 2, MINUS: 3, PITCHER: 4, PHONE: 5, NEW: 6, UNLINK: 7, RESET: 8, PICK: 9 };
 
 const L = shape.layout;
 let menu = null; // { title, items: [[label, act, arm]], at }
@@ -300,10 +302,11 @@ function drawMound() {
 		render.drawRoundRect(rx, ry, rw, rh, C.ink, 6);
 		const pf = width(pa, F.sentence) > rw - 8 ? F.sentenceSmall : F.sentence;
 		const innerH = prompt === PROMPT.OUT ? rh - 8 : rh;
-		const pairH = pf.height + F.status.height - 4;
+		const sf = width(pb, F.row) > rw - 8 ? F.status : F.row;
+		const pairH = pf.height + sf.height - 4;
 		const py = ry + ((innerH - pairH) >> 1) - 4;
 		text(pa, pf, C.paper, rx, py, rw, "center");
-		text(pb, F.status, C.track, rx, py + pf.height - 2, rw, "center");
+		text(pb, sf, C.track, rx, py + pf.height - 2, rw, "center");
 		// Out on the play? runs out: an empty bar is "not out".
 		if (prompt === PROMPT.OUT) {
 			const left = Math.max(0, 1 - (Date.now() - promptAt) / MS.drain);
@@ -326,10 +329,10 @@ function drawMenu() {
 	render.fillRectangle(C.fill, 0, 0, W, H);
 	const pos = `${menu.at + 1} / ${menu.items.length}`;
 	if (L.round) {
-		text(`${menu.title} · ${pos}`, F.status, C.track, 40, 16, W - 80, "center");
+		text(`${menu.title} · ${pos}`, F.status, C.paper, 40, 16, W - 80, "center");
 	} else {
 		text(menu.title, F.status, C.paper, 10, 5, W - 20, "left");
-		text(pos, F.status, C.track, 10, 5, W - 20, "right");
+		text(pos, F.status, C.paper, 10, 5, W - 20, "right");
 		render.fillRectangle(C.track, 10, headH - 2, W - 20, 1);
 	}
 	const first = Math.max(0, Math.min(menu.at - 2, menu.items.length - 5));
@@ -398,11 +401,11 @@ function say(msg) {
 }
 
 // Warnings light the screen, tinted on Pebble Time 2's colour backlight, so a
-// glance in the sun reads them. Back to white once they pass.
+// glance in the sun reads them. Back to the coach's own colour once they pass.
 function light(tint) {
-	if (tint === TINT.white && !tinted) return;
+	if (!tint && !tinted) return;
 	Natives.light_color(tint);
-	tinted = tint !== TINT.white;
+	tinted = !!tint;
 }
 
 // ── Actions ──────────────────────────────────────────────────────────────────
@@ -436,17 +439,25 @@ function pitch(type, key) {
 		haptics.buzz(haptics.PAT.NEAR);
 	} else {
 		haptics.tick(type);
-		if (!limit || now < limit) light(TINT.white);
+		if (!limit || now < limit) light(TINT.none);
 	}
 	finish(ev, fx);
 }
 
 // A count that went back, here or on the page: red only while still at the
-// limit; a band's orange passes.
+// limit; a band's orange passes. Not while we bat: no one is pitching.
 function relight() {
-	if (game.atLimit()) return light(TINT.red);
-	haptics.acknowledge(); // under the limit again: its alarm is over
-	light(TINT.white);
+	const over = game.atLimit();
+	if (!over) haptics.acknowledge(); // under the limit again: its alarm is over
+	light(over && !game.play.batting ? TINT.red : TINT.none);
+}
+
+// Our half to theirs, or back.
+function turn() {
+	if (game.play.batting) game.takeField();
+	else game.endFielding();
+	finish(0);
+	relight();
 }
 
 // Undo and Take off 1 pitch: nothing to take back is said, not felt.
@@ -464,13 +475,14 @@ function outNoPitch() {
 
 function openMenu() {
 	const items = game.play.batting
-		? [["Take the field", ACT.FIELD]]
+		? [["Take the field", ACT.TURN]]
 		: [
-				["We're batting", ACT.BAT],
+				["We're batting", ACT.TURN],
 				["Hit by pitch", ACT.HBP],
 				["Out, no pitch", ACT.OUT],
 			];
-	items.push(["Take off 1 pitch", ACT.MINUS]);
+	// Softball counts innings: Undo takes one back.
+	if (!game.pitcher.sport) items.push(["Take off 1 pitch", ACT.MINUS]);
 	// Linked, Dugout Relief says who can come in. Until it has, changes are made
 	// there; the line stays, so the coach knows where it went.
 	const pitcherRow = items.length;
@@ -531,15 +543,14 @@ export function click(type) {
 		else if (type === "down") menu.at = Math.min(menu.items.length - 1, menu.at + 1);
 		else menu = null; // Select runs the item, Back just closes
 		if (type !== "select") return redraw();
-		if (id === ACT.FIELD) { game.takeField(); finish(0); }
-		else if (id === ACT.BAT) { game.endFielding(); finish(0); }
+		if (id === ACT.TURN) turn();
 		else if (id === ACT.HBP) pitch(PITCH.HIT_BY_PITCH);
 		else if (id === ACT.OUT) outNoPitch();
 		else if (id === ACT.MINUS) takeBack(game.minusOne(), "Count is 0");
 		else if (id === ACT.NEW) showPrompt(PROMPT.NEW_GAME);
 		else if (id === ACT.RESET) showPrompt(PROMPT.RESET);
-		else if (id === ACT.UNLINK) link.forget();
-		else if (id === ACT.PITCHER && !link.linked()) { game.newPitcher(); light(TINT.white); finish(0); }
+		else if (id === ACT.UNLINK) showPrompt(PROMPT.UNLINK);
+		else if (id === ACT.PITCHER && !link.linked()) showPrompt(PROMPT.PITCHER);
 		// Dugout Relief may have changed the list while it was open.
 		else if (id === ACT.PICK && link.arms.split(";").includes(arm)) change(arm);
 		else if (id !== ACT.PHONE && link.canPick()) openPicker();
@@ -548,26 +559,28 @@ export function click(type) {
 	}
 	if (type === "select") {
 		if (prompt === PROMPT.OUT) return outNoPitch();
-		if (prompt === PROMPT.INNING) { game.endFielding(); return finish(0); }
-		if (prompt === PROMPT.NEW_GAME) { game.newGame(!link.linked()); link.newGame(); light(TINT.white); return finish(0); }
+		if (prompt === PROMPT.INNING) return turn();
+		if (prompt === PROMPT.PITCHER) { game.newPitcher(); light(TINT.none); return finish(0); }
+		if (prompt === PROMPT.UNLINK) { showPrompt(PROMPT.NONE); return link.forget(); }
+		if (prompt === PROMPT.NEW_GAME) { game.newGame(!link.linked()); link.newGame(); light(TINT.none); return finish(0); }
 		if (prompt) {
 			const ended = prompt === PROMPT.ENDED;
 			game.resetGame(ended || !link.linked());
 			const unsent = link.discard(!ended);
-			light(TINT.white);
+			light(TINT.none);
 			haptics.buzz(haptics.PAT.UNDO);
 			prompt = PROMPT.NONE;
 			later("prompt", 0);
 			glance();
 			return say(ended ? "Game closed" : unsent ? "Nothing sent" : "Game reset");
 		}
-		if (game.play.batting) { game.takeField(); return finish(0); }
+		if (game.play.batting) return turn();
 		return pitch(PITCH.STRIKE, KEY.select);
 	}
 	if (type === "back") {
 		if (prompt) return showPrompt(PROMPT.NONE); // "not yet"
 		cancel(timers.idle);
-		light(TINT.white); // everything is saved as it happens
+		light(TINT.none); // everything is saved as it happens
 		watch.light(false);
 		return watch.exit();
 	}
@@ -621,16 +634,27 @@ function tapped(p) {
 	pitch(z, z); // the same numbers as PITCH and KEY
 }
 
+// The sensor uses power: it runs only while Dugout Relief has taps on.
+let touch = null;
+function setTouch() {
+	if (link.tap === !!touch || !device.sensor?.Touch) return;
+	if (link.tap) startTouch();
+	else {
+		touch.close();
+		touch = null;
+	}
+}
+
 function startTouch() {
 	let start = null, last = null, moved = false;
-	new device.sensor.Touch({
+	touch = new device.sensor.Touch({
 		onSample() {
 			const p = this.sample()?.[0];
 			if (p) {
 				last = p;
 				// Not under the menu, and not in a pocket during our at-bats.
 				if (!start) {
-					if (!menu && link.tap && !game.play.batting && Natives.touch_enabled()) start = { x: p.x, y: p.y, at: Date.now() };
+					if (!menu && !game.play.batting && Natives.touch_enabled()) start = { x: p.x, y: p.y, at: Date.now() };
 					moved = false;
 				} else if (Math.abs(p.x - start.x) > TAP_SLOP || Math.abs(p.y - start.y) > TAP_SLOP) {
 					moved = true; // a drag or a brush, not a tap
@@ -651,6 +675,7 @@ function startTouch() {
 // ── Start ────────────────────────────────────────────────────────────────────
 /** The link heard something: say what Dugout Relief changed, once. */
 export function refresh(news) {
+	setTouch();
 	glance();
 	if (!news) return redraw();
 	wake();
@@ -693,7 +718,7 @@ export function start() {
 	// and a dark screen means a press or tap just to read it.
 	wake();
 	if (game.inProgress() && game.changedAt && Date.now() - game.changedAt > STALE_GAME_MS) prompt = PROMPT.NEW_GAME;
-	if (device.sensor?.Touch) startTouch();
+	setTouch();
 	watch.addEventListener("minutechange", () => {
 		const qt = Natives.quiet_time();
 		if (qt === lastQuiet && !(link.waiting() && link.linked())) return;

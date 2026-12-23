@@ -207,19 +207,20 @@ Store assets and launcher icons retain the parent web hex values.
   labels/dividers.
 - **Gauge Track** (`track`, `#aaaaaa`): Unfilled gauge track, hairline row
   divider on Time 2, secondary text on dark surfaces (hold labels on the action
-  bar, prompt sub-lines, draining timer bar, menu position counter), and
-  inactive Round 2 letters when `sOnly` is active.
+  bar, prompt sub-lines, draining timer bar), and inactive Round 2 letters when
+  `sOnly` is active.
 
 ### Backlight Tints (Pebble Time 2)
 
-- **Default White** (`backlight-default`, `#ffffff`): Standard backlight tint
-  during normal play and upon exiting the app.
+- **Default** (`backlight-default`): The coach's own backlight color (white
+  unless they changed it), during normal play and upon exiting the app.
 - **Band Orange** (`backlight-band`, `#ff5500`): Tints the backlight when a
-  pitcher crosses a Little League rest-day band; returns to white once play
-  moves past the warning.
+  pitcher crosses a Little League rest-day band; returns to the default once
+  play moves past the warning.
 - **Limit Red** (`backlight-limit`, `#ff0000`): Tints the backlight when the
   pitcher reaches the daily limit and persists until the count drops below the
-  limit or a new pitcher/game begins.
+  limit or a new pitcher/game begins. Off while we bat, when no one is
+  pitching; back when we take the field.
 
 ### Brand & Store Palette (Shared with Web)
 
@@ -286,8 +287,9 @@ characters `0`–`9` only)\
 - **Status** (`F.status`, Gothic-Bold, 14px): Link status (`Up to date`,
   `No signal`, `Quiet Time`), Round 2 bottom status (`Inn 1 · Up to date`),
   Time 2 action-bar hold captions (`Undo`, `Play`, `Menu`, `Out`, `Bat`,
-  `Start`, `Field`), prompt sub-lines (`Safe? Next pitch`), and menu header
-  counter (`1 / 7`).
+  `Start`, `Field`), and menu header counter (`1 / 7`, in white). Prompt
+  sub-lines (`Safe? Next pitch`) are 18px, and step down to this only if they
+  don't fit.
 
 ### Text Fitting & Graceful Degradation
 
@@ -504,6 +506,9 @@ top of the sentence area:
   the phone opens it too.
 - **`New game?` / `Press S to start`:** Triggered from Menu or on launch when
   an in-progress game has sat idle for more than 6 hours.
+- **`New pitcher?` / `Press S to start`** and **`Unlink phone?` / `Press S to
+  unlink`:** Triggered from Menu; neither can be undone. Linked, `New pitcher`
+  opens the list instead.
 - **Notice toast:** Single-line 30px card shown for 2000 ms for confirmations
   and remote changes (`Not counted`, `Nothing to undo`, `Count is 0`,
   `Change on phone`, `New pitcher`, `#7 pitching`, `Back to #12`, `Inning N`,
@@ -557,13 +562,13 @@ at the top inside the arc on `gabbro`.
 
 | Event                  | Vibration Pattern (ms)         | Backlight (Time 2) | Notes                                  |
 | ---------------------- | ------------------------------ | ------------------ | -------------------------------------- |
-| Ball                   | `[30]`                         | White              | Optional via `ticks` toggle            |
-| Strike                 | `[30, 90, 30]`                 | White              | Double-tick distinguishes from Ball    |
-| Foul                   | `[60]`                         | White              | Also used for `Out, no pitch`          |
-| In play / Hit by pitch | `[120]`                        | White              | Also confirms remote update from phone |
-| At bat: any button     | None                           | White              | A buzz means a pitch or a warning      |
+| Ball                   | `[30]`                         | Default            | Optional via `ticks` toggle            |
+| Strike                 | `[30, 90, 30]`                 | Default            | Double-tick distinguishes from Ball    |
+| Foul                   | `[60]`                         | Default            | Also used for `Out, no pitch`          |
+| In play / Hit by pitch | `[120]`                        | Default            | Also confirms remote update from phone |
+| At bat: any button     | None                           | Default            | A buzz means a pitch or a warning      |
 | Undo / Take off 1      | `[30, 60, 30, 60, 30]`         | Re-evaluated       | Triple-tick; skipped if nothing to undo |
-| Near band or limit     | `[80, 120, 80]`                | White              | 2 pitches away (baseball) / 1 inn left |
+| Near band or limit     | `[80, 120, 80]`                | Default            | 2 pitches away (baseball) / 1 inn left |
 | Rest band crossed      | `[300, 150, 300]`              | Orange (`#ff5500`) | Cancels any tick in progress           |
 | Daily limit reached    | `[500, 200, 500, 200, 500]`    | Red (`#ff0000`)    | Repeats once after 20 s until button/tap |
 

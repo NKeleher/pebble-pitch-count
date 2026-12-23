@@ -102,9 +102,9 @@ owner turns on short ones.
     toggle; disabled while batting or in Menu): tap aligned with `B`, `S`, or
     `F` counts that pitch; horizontal swipe across glass records `In play`.
 - **Menu actions:** `We're batting` / `Take the field`, `Hit by pitch`,
-  `Out, no pitch`, `Take off 1 pitch`, `New pitcher` (linked, a list
+  `Out, no pitch`, `Take off 1 pitch` (baseball), `New pitcher` (linked, a list
   of who can come in; `Change pitcher on phone` until Dugout Relief has sent
-  one), `New game` or `Reset game`, and `Unlink phone` (linked). Undo right
+  one), `New game` or `Reset game`, and `Unlink phone` (linked). What can't be undone asks first. Undo right
   after a pick brings the last pitcher back.
 - **Rules & game tracking:** Baseball pitch counts with Little League
   finish-the-batter rest threshold (`Finish the batter / Still X rest day(s)`),
@@ -115,7 +115,7 @@ owner turns on short ones.
   toggled off in Dugout Relief), escalating haptics at 2 pitches from a band or
   limit (1 inning left in softball), rest-band crossing, and daily limit
   (repeating once after 20 s until acknowledged); RGB backlight tint on Pebble
-  Time 2 (orange at band crossing, red at daily limit, white otherwise);
+  Time 2 (orange at band crossing, red at daily limit while we field, the coach's own color otherwise);
   backlight stays on during active play and releases after 15 minutes idle;
   launcher App Glance displays live count (`#12: 18 of 85` or
   `No game under way`).

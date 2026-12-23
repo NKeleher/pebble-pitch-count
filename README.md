@@ -55,7 +55,7 @@ The batter's count, outs, inning and who's up stay the same on your phone and
 the watch, whichever one you use. Extra innings start on the phone.
 
 **Menu actions:** `We're batting` / `Take the field`, `Hit by pitch`,
-`Out, no pitch`, `Take off 1 pitch`, `New pitcher`, `New game` or
+`Out, no pitch`, `Take off 1 pitch` (baseball), `New pitcher`, `New game` or
 `Reset game`, and `Unlink phone` (when linked).
 
 ## Linking with Dugout Relief

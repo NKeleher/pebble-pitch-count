@@ -24,7 +24,7 @@ export const layout = {
 	of: { x: 52, y: 152, w: 156 },
 	sentence: { x: 69, y: 171, w: 122, h: 52 },
 	wide: { x: 60, y: 171, w: 140, h: 52 }, // notices, and the sentence at bat, when there's no ring
-	prompt: { x: 78, y: 156, w: 104, h: 65 },
+	prompt: { x: 70, y: 156, w: 120, h: 65 },
 	status: { x: 65, y: 228, w: 130 }, // in the arc's gap
 };
 const CENTER = 130, GLYPH_R = 96; // the ring's middle, and the letters' distance from it
