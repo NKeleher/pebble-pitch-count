@@ -508,7 +508,8 @@ top of the sentence area:
   `Change on phone`, `New pitcher`, `#7 pitching`, `Back to #12`, `Inning N`,
   `Batting`, `In the field`, `Extras on phone`, `Count from Dugout`).
 - **A pitch or batter from the phone:** Quiet. The numbers move, with no buzz
-  and no toast over the sentence; the limit still lights red. A change of side
+  and no toast over the sentence, unless it reaches the limit: that buzzes,
+  sweeps, and lights red as it does here. A change of side
   or inning is felt and said once, and closes an open menu or prompt.
 
 ### Touch Flash Pill

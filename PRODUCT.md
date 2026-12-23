@@ -69,7 +69,7 @@ owner turns on short ones.
   counts at once, with or without signal, and Dugout Relief makes the same
   change when it's next open. Anyone else comes in on the phone. It also sends
   the batting order, by uniform number, and whether the team bats first. Who's
-  up is the watch's own: it's never sent back.
+  up goes both ways.
 - **Privacy on the link:** No rosters or accounts cross the watch relay, and no
   child names unless the team's owner turns on short ones in Dugout Relief
   (`Hank`, `Sam H.`; never a full last name). Otherwise only anonymous game-day state passes: uniform number (such as `#12`),

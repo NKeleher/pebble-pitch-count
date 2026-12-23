@@ -51,6 +51,7 @@ let flash = null; // [key, words]: what a touch counted, beside its letter
 let promptAt = 0;
 const timers = {}; // prompt, notice, flash, anim, idle
 let tinted = false;
+let limited = false; // at the limit when last drawn
 let lightOn = false;
 let lastQuiet = -1;
 
@@ -364,6 +365,7 @@ function glance() {
 }
 
 function redraw() {
+	limited = game.atLimit();
 	if (menu) drawMenu();
 	else drawMound();
 }
@@ -471,7 +473,7 @@ function openMenu() {
 	items.push(["Take off 1 pitch", ACT.MINUS]);
 	// Linked, Dugout Relief says who can come in. Until it has, changes are made
 	// there; the line stays, so the coach knows where it went.
-	const change = items.length;
+	const pitcherRow = items.length;
 	if (!link.linked() || link.canPick()) items.push(["New pitcher", ACT.PITCHER]);
 	else items.push(["Change pitcher on phone", ACT.PHONE]);
 	// Offer Reset game in place of New game while counts haven't reached Dugout Relief.
@@ -480,7 +482,7 @@ function openMenu() {
 	if (link.linked()) items.push(["Unlink phone", ACT.UNLINK]);
 	// The sentence says "Change pitchers": start there.
 	const p = game.play;
-	show("Menu", items, game.atLimit() && !game.pitcher.sport && !p.batterOpen && !p.batting ? change : 0);
+	show("Menu", items, game.atLimit() && !game.pitcher.sport && !p.batterOpen && !p.batting ? pitcherRow : 0);
 }
 
 function show(title, items, at = 0) {
@@ -652,17 +654,19 @@ export function refresh(news) {
 	glance();
 	if (!news) return redraw();
 	wake();
-	const p = game.play;
+	const p = game.play, hit = game.atLimit() && !limited;
 	if (news <= link.NEWS.SIDE || news === link.NEWS.EXTRA) {
 		if (news > link.NEWS.BATTER) menu = null; // it goes by our side
 		if (news > link.NEWS.BATTER || prompt <= PROMPT.INNING) {
 			prompt = PROMPT.NONE;
 			later("prompt", 0);
 		}
-		// A pitch on the phone is seen, not felt: its numbers move here.
+		// A pitch on the phone is seen, not felt, unless it reaches the limit.
 		if (news === link.NEWS.BATTER) {
 			relight();
-			return p.outs > 2 && !p.batting && !prompt ? showPrompt(PROMPT.INNING) : animate({});
+			if (hit) haptics.limit();
+			const fx = { sweep: hit || undefined };
+			return p.outs > 2 && !p.batting && !prompt ? showPrompt(PROMPT.INNING, fx) : animate(fx);
 		}
 	}
 	haptics.acknowledge();
@@ -672,7 +676,9 @@ export function refresh(news) {
 		haptics.buzz(haptics.PAT.BAND);
 		return showPrompt(PROMPT.ENDED);
 	}
-	haptics.tick(PITCH.IN_PLAY);
+	// A new pitcher may come in at theirs: not news to buzz for.
+	if (hit && news !== link.NEWS.PITCHER) haptics.limit();
+	else haptics.tick(PITCH.IN_PLAY);
 	if (news === link.NEWS.PITCHER) {
 		menu = null; // who can come in changed too
 		prompt = PROMPT.NONE;
