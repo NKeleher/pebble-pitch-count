@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import vm from "node:vm";
 
 function makeStorage(opts = {}) {
@@ -1316,7 +1317,7 @@ test("link.js: a failing poll waits longer each time, until the phone or the rel
 	const resolver = registerHooks({
 		resolve: (specifier, context, next) => (specifier in map ? { url: map[specifier], shortCircuit: true } : next(specifier, context)),
 	});
-	const settle = () => new Promise((r) => setTimeout(r, 5));
+	const settle = () => pause(5); // not the global: the test above makes it let Node exit
 	// The poll's wait, the last timer set once all is quiet; and end it.
 	const wait = async () => {
 		await settle();
