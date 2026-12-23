@@ -310,10 +310,10 @@ function drawMound() {
 			render.fillRectangle(C.track, rx + 10, ry + rh - 6, Math.round((rw - 20) * left), 3);
 		}
 	} else if (notice) {
-		const y = s.y + ((s.h - 30) >> 1) + rise;
-		render.drawRoundRect(s.x, y, s.w, 30, C.ink, 6);
-		const small = width(notice, F.sentenceSmall) > s.w - 8;
-		text(notice, small ? F.status : F.sentenceSmall, C.paper, s.x, y + (small ? 4 : 1), s.w, "center");
+		const n = L.wide ?? s, y = n.y + ((n.h - 30) >> 1) + rise;
+		const small = width(notice, F.sentenceSmall) > n.w - 8;
+		render.drawRoundRect(n.x, y, n.w, 30, C.ink, 6);
+		text(notice, small ? F.status : F.sentenceSmall, C.paper, n.x, y + (small ? 4 : 1), n.w, "center");
 	}
 	render.end();
 }
