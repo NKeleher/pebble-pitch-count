@@ -472,7 +472,9 @@ function pitch(type, key) {
 function relight() {
 	const pr = game.pitcher;
 	const at = pr.sport === SPORT.SOFTBALL ? game.headline() : game.play.count;
-	light(pr.limit && at >= pr.limit ? TINT.red : TINT.white);
+	if (pr.limit && at >= pr.limit) return light(TINT.red);
+	haptics.acknowledge(); // under the limit again: its alarm is over
+	light(TINT.white);
 }
 
 // Undo and Take off 1 pitch: nothing to take back is said, not felt.

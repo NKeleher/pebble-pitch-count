@@ -439,6 +439,42 @@ test("game.js: the at-bat goes to Dugout Relief and comes back, home and away", 
 	game.endFielding();
 	assert.equal(game.inning(), 2);
 
+	// The batter's first pitch, when more than one came at once. A walk, then
+	// two balls: another batter, though neither number went down.
+	const heard = (count, play) => {
+		const added = count - game.play.count;
+		game.adoptCount(count);
+		return game.adoptPlay(play, 1, false, added);
+	};
+	game.newGame(true);
+	heard(20, "0/1/0/0/0");
+	assert.equal(game.play.batterFirst, 20);
+	assert.equal(heard(25, "0/2/0/0/0"), 1);
+	assert.equal(game.play.batterFirst, 24);
+	heard(29, "0/2/0/0/0");
+	assert.equal(game.play.batterFirst, 28, "the same count again, on another batter");
+	// Fouls with two strikes, one at a time: the same batter, and quiet.
+	heard(31, "0/2/2/0/0");
+	assert.equal(heard(32, "0/2/2/0/0"), 1);
+	assert.equal(heard(33, "0/2/2/0/0"), 1);
+	assert.equal(game.play.batterFirst, 28);
+	heard(34, "0/3/2/0/0");
+	heard(33, "0/2/2/0/0");
+	assert.equal(game.play.batterFirst, 28, "a ball undone there keeps it");
+	assert.equal(heard(40, "0/2/2/0/0"), 0, "a typed count is a correction, not a pitch");
+	heard(41, "0/0/0/1/0");
+	const first = game.play.batterFirst;
+	heard(41, "1/1/1/0/0");
+	assert.equal(game.play.batterFirst, first, "a count at our bat isn't our pitcher's");
+
+	// We bat first, said with an at-bat that's no news: kept through a restart.
+	game.newGame(true);
+	game.pitch(B);
+	assert.equal(game.adoptPlay(game.atBat(), 1, true), 0);
+	game.load();
+	game.endFielding();
+	assert.equal(game.inning(), 2);
+
 	// A place past our order is left alone.
 	game.newGame(true);
 	game.setOrder("");
@@ -1103,10 +1139,16 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 			await waitFor(() => game.play.count === 32 && waitReply);
 			assert.deepEqual([game.play.balls, game.play.strikes], [1, 1]);
 			assert.deepEqual(newsLog, [link.NEWS.BATTER]);
-			// A tap of +1 there leaves the batter's count.
+			// A tap of +1 there leaves the batter's count, as a foul with two
+			// strikes does. A typed count is a correction, and said.
 			at("0/1/1/0/0", 3, 33, { order: "12,7,,4" });
 			await waitFor(() => game.play.count === 33 && waitReply);
-			assert.deepEqual(newsLog, [link.NEWS.BATTER, link.NEWS.COUNT]);
+			assert.deepEqual(newsLog, [link.NEWS.BATTER, link.NEWS.BATTER]);
+			at("0/1/1/0/0", 3, 38, { order: "12,7,,4" });
+			await waitFor(() => game.play.count === 38 && waitReply);
+			assert.equal(newsLog.at(-1), link.NEWS.COUNT);
+			at("0/1/1/0/0", 3, 33, { order: "12,7,,4" });
+			await waitFor(() => game.play.count === 33 && waitReply);
 
 			// Its switch of sides reaches us with a pitch of ours on the way: set
 			// aside, not heard, and no pitch lost. Said again, it's taken.
@@ -1154,6 +1196,24 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 			at("1/0/0/0/1", 3, 35, { order: "12,7,,4" });
 			await waitFor(() => game.play.batting === 1 && waitReply);
 			assert.equal(newsLog.at(-1), link.NEWS.SIDE);
+
+			// Softball: an inning begun there with an out in it is the one we're in.
+			const soft = (inning, total) => pushFromPage(onPage({ pitcherNo: no + 1, sport: "softball", bands: "", total, inning, play: "0/0/0/1/0" }));
+			await sent();
+			soft(1, 1);
+			await waitFor(() => game.pitcher.number === no + 1 && waitReply);
+			await sent();
+			soft(2, 4 / 3);
+			await waitFor(() => game.play.inning === 2 && waitReply);
+			assert.deepEqual([game.play.inningsPitched, game.play.pitchedThisInning], [2, 1]);
+			game.pitch(game.PITCH.BALL);
+			assert.equal(game.play.inningsPitched, 2, "the same inning, once");
+			// Its next inning with the same total.
+			link.changed();
+			await sent();
+			soft(3, 4 / 3);
+			await waitFor(() => game.play.inning === 3 && waitReply);
+			assert.equal(game.play.inningsPitched, 2);
 			globalThis.__onWatchReq = mock;
 		}
 		link.forget();

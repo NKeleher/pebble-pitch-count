@@ -385,14 +385,26 @@ export const inning = () => play.inning + (away && play.batting && play.fieldedY
 export const atBat = () => [play.batting, play.balls, play.strikes, play.outs, batters.length ? play.up : 99].join("/");
 
 /** Dugout Relief's at-bat, as atBat() writes it, in its inning. After its
- *  count. Returns what changed: 0 nothing, 1 the batter, 2 the inning, 3 the
- *  side. */
-export function adoptPlay(text, inn, batsFirst) {
+ *  count, which that changed by `added`. Returns what changed: 0 nothing, 1
+ *  the batter, 2 the inning, 3 the side. */
+export function adoptPlay(text, inn, batsFirst, added = 0) {
+	const was = away;
 	away = batsFirst ? 1 : 0;
 	const a = text.split("/"), bat = +a[0], balls = +a[1], strikes = +a[2], n = batters.length;
 	if (!n) a[4] = 99; // as atBat() has it: our own coming back isn't news
+	// When this batter came up, seen from their count. A new one, for certain or
+	// maybe: more came than they've seen, so the last pitch before was someone
+	// else's. Maybe not (fouls), but a later start never shows too little rest.
+	const seen = balls + strikes, start = Math.max(1, play.count - seen + 1);
+	if (seen && !bat) {
+		if (added < 0) play.batterFirst = Math.min(play.batterFirst || start, start);
+		else if (!play.batterOpen || balls < play.balls || strikes < play.strikes || added > seen) play.batterFirst = start;
+	}
 	const same = inning() === inn;
-	if (same && a.join("/") === atBat()) return 0;
+	if (same && a.join("/") === atBat()) {
+		if (added || away !== was) write(0);
+		return added === 1 ? 1 : 0; // a foul with two strikes, or +1
+	}
 	const turned = bat !== play.batting;
 	dropHistory();
 	if (a[4] < n) {
@@ -405,9 +417,7 @@ export function adoptPlay(text, inn, batsFirst) {
 	if (last !== play.inning) play.pitchedThisInning = 0;
 	play.inning = last;
 	if (bat || inn > 1) play.fieldedYet = bat && away && inn === 1 ? 0 : 1;
-	// Another batter, seen from their count: they came up that many pitches ago.
-	if (balls + strikes && (!play.batterOpen || balls < play.balls || strikes < play.strikes)) play.batterFirst = Math.max(1, play.count - balls - strikes + 1);
-	play.batterOpen = balls + strikes ? 1 : 0;
+	play.batterOpen = seen ? 1 : 0;
 	play.balls = balls;
 	play.strikes = strikes;
 	play.outs = +a[3];

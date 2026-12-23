@@ -333,13 +333,9 @@ function received(b, relaySeq) {
 			pageInning = inn;
 		}
 	}
-	// Softball innings follow the page; baseball counts follow the page once settled.
-	if (softball) {
-		if (total !== null && theirs >= mine && (total !== pageSoftball || inningChanged)) {
-			pageSoftball = total;
-			if (game.adoptCount(total) && !news) news = NEWS.COUNT;
-		}
-	} else if (total !== null && theirs >= mine && settled) {
+	// Baseball counts follow the page once settled.
+	const { count, inning } = game.play;
+	if (!softball && total !== null && theirs >= mine && settled) {
 		if (game.adoptCount(total) && !news) news = NEWS.COUNT;
 		confirmed(total);
 	}
@@ -347,10 +343,16 @@ function received(b, relaySeq) {
 	if (b.play && theirs >= mine && settled) {
 		// Past its last inning, it stays where it was: extra innings start there.
 		const extra = b.inning === pageInning && game.inning() > b.inning;
-		const did = game.adoptPlay(b.play, b.inning, b.batsFirst);
+		const did = game.adoptPlay(b.play, b.inning, b.batsFirst, game.play.count - count);
 		// The same numbers: NEWS.BATTER, INNING and SIDE.
 		if (did && news < NEWS.PITCHER) news = extra ? NEWS.EXTRA : did;
 		pageInning = b.inning;
+		inningChanged = game.play.inning !== inning;
+	}
+	// Softball innings follow the page, once we're in the inning they're for.
+	if (softball && total !== null && theirs >= mine && (total !== pageSoftball || inningChanged)) {
+		pageSoftball = total;
+		if (game.adoptCount(total) && !news) news = NEWS.COUNT;
 	}
 	// It keeps sides once it hears that the watch does: said once, unasked.
 	if (live && !b.play && settled && !saidPlay) {
