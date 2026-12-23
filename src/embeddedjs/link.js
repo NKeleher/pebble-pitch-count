@@ -60,6 +60,10 @@ export let arms = "";
 // number, who came in ("-": the one before taken back), and the pitches and
 // last inning of the one who came out.
 let changes = "";
+// Short names, when the team's owner agreed to send them: "12=Hank;@3=Ava" is
+// by number, or by spot in the order for one with none of their own; "@0" is
+// such a pitcher. "" otherwise.
+let names = "";
 const CHANGES_MAX = 4; // the relay takes one more, for a pick taken back
 let id = ""; // the relay's link, and the watch's token for it
 let token = "";
@@ -87,6 +91,7 @@ function load() {
 		pageEnded = s.pageEnded ? 1 : 0;
 		arms = s.arms || "";
 		changes = s.changes || "";
+		names = s.names || "";
 	} catch {
 		seq = acked = appCount = appTime = 0;
 	}
@@ -96,7 +101,7 @@ function save() {
 	try {
 		localStorage.setItem(
 			"link",
-			JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball, pageEnded, arms, changes }),
+			JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball, pageEnded, arms, changes, names }),
 		);
 	} catch {}
 }
@@ -222,7 +227,7 @@ function unlink() {
 	acked = seq;
 	after = lastPost = applied = appCount = appTime = pageInning = pageEnded = 0;
 	pageSoftball = -1;
-	arms = changes = "";
+	arms = changes = names = "";
 	game.setOrder("");
 	save();
 	onChange();
@@ -274,10 +279,12 @@ async function sendLatest() {
 function received(b, relaySeq) {
 	let news = NEWS.NONE;
 	live = b.live !== false;
+	names = (live && b.names) || "";
 	const mine = game.pitcher.number;
 	const theirs = typeof b.pitcherNo === "number" ? b.pitcherNo : mine;
 	const softball = b.sport === "softball";
 	const total = typeof b.total === "number" ? b.total : null;
+	if (theirs < mine) unnamePitcher();
 	let settled = acked === seq && !inFlight && relaySeq > lastPost;
 	if (live) {
 		game.setOrder(b.order || "", pageEnded);
@@ -435,12 +442,28 @@ export function picked(to, was, inning) {
 	// Their count goes on here: not offered again until Dugout Relief has it.
 	arms = arms.split(";").filter((a) => !a.startsWith(`${to.replace("-", "")}/`)).join(";");
 	pageSoftball = game.play.inningsPitched; // said already: not news
+	unnamePitcher();
+}
+
+// "@0" was the pitcher before.
+function unnamePitcher() {
+	names = names.replace(/@0=[^;]*;?/, "");
+}
+
+/** The short name for number `no`, or else for that spot; "" without one. */
+export function nameOf(no, spot) {
+	for (let i = 0; i < 2; i++) {
+		const key = i ? `@${spot}` : no;
+		const at = key ? `;${names}`.indexOf(`;${key}=`) : -1;
+		if (at >= 0) return names.slice(at + key.length + 1).split(";")[0];
+	}
+	return "";
 }
 
 /** A new game here: the last one's picks and list go with it.
  *  changed() sends it. */
 export function newGame() {
-	arms = changes = "";
+	arms = changes = names = "";
 }
 
 /** Changes the relay doesn't have yet. */
@@ -465,7 +488,7 @@ export function discard(rewind = true) {
 		replies.get(inFlight)?.({ s: 0 });
 	}
 	appCount = appTime = 0;
-	arms = changes = "";
+	arms = changes = names = "";
 	if (rewind) {
 		after = lastPost = applied = pageInning = pageEnded = 0;
 		pageSoftball = -1;

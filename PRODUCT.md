@@ -40,7 +40,8 @@ privacy. Unlike generic tally-clicker watch apps, it understands youth baseball
 and softball pitching rules—balls, strikes, fouls, balls in play, outs, innings,
 Little League's first-pitch-to-last-batter rest threshold, and softball innings
 limits—and keeps the web app's Dugout Pitching view current with no account, no
-subscription, and no player names crossing the link.
+subscription, and no player names crossing the link unless the team's
+owner turns on short ones.
 
 ## Operating Context
 
@@ -69,8 +70,9 @@ subscription, and no player names crossing the link.
   change when it's next open. Anyone else comes in on the phone. It also sends
   the batting order, by uniform number, and whether the team bats first. Who's
   up is the watch's own: it's never sent back.
-- **Privacy on the link:** No child names, rosters, or accounts cross the watch
-  relay. Only anonymous game-day state passes: uniform number (such as `#12`),
+- **Privacy on the link:** No rosters or accounts cross the watch relay, and no
+  child names unless the team's owner turns on short ones in Dugout Relief
+  (`Hank`, `Sam H.`; never a full last name). Otherwise only anonymous game-day state passes: uniform number (such as `#12`),
   pitch count, current batter's starting pitch, inning, sport, daily limit,
   rest-band thresholds, who can come in, and the batting order, all by uniform
   number.
@@ -181,8 +183,8 @@ subscription, and no player names crossing the link.
    identity, and honest design while staying strictly focused on live counting;
    lineups, the Bullpen, and season stats stay on the web app.
 4. **Local-First & Resilient:** Works standalone with no signal, persists every
-   change immediately, queues updates safely across drops, and never transmits
-   player names over the link.
+   change immediately, queues updates safely across drops, and carries no
+   player names unless the team's owner turns on short ones.
 5. **Glanceable in Direct Sun:** Maximum-contrast black-on-white e-paper, giant
    scoreboard numerals, one plain next-step sentence, and zero chrome clutter.
 

@@ -82,9 +82,12 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
     must not snap local inning advances back, and higher `pitcherNo` always wins.
   - Never commit a `localhost` relay override in `src/embeddedjs/link.js`;
     `RELAY` must stay `{ host: "dugoutrelief.com", secure: true }`.
-- **Privacy:** Never transmit or store child names over the watch link—only
-  uniform numbers (`#12`), counts, `batterFirst`, inning, sport, limits, and
-  rest bands.
+- **Privacy:** The watch link carries uniform numbers (`#12`), counts,
+  `batterFirst`, pitching changes, inning, sport, limits, rest bands, who can
+  come in (`arms`), and who bats (`order`, `batsFirst`). Child names only in
+  `names`, which Dugout Relief sends only once the team's owner agrees: short
+  ones, shown on screen (`link.nameOf`), never sent back, never in the
+  launcher's line, and dropped when a message comes without them.
 
 ## UI, accessibility, and copy rules
 

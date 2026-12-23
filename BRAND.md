@@ -51,9 +51,9 @@ Dugout Relief up to date automatically.
 - Works with no signal in the dugout. Counts save to the watch immediately,
   queue safely while offline, and send once signal returns. Also works
   standalone without linking.
-- Privacy holds on the wrist: no child names or rosters cross the watch relay—
-  only the pitcher's uniform number (such as `#12`), counts, innings, and
-  limits.
+- Privacy holds on the wrist: the watch relay carries uniform numbers (such as
+  `#12`), counts, innings, and limits, never a roster. Short names only if the
+  team's owner turns them on.
 
 ## 3. Positioning
 
@@ -98,7 +98,7 @@ much—and stops. No tabs, no setup wizard on the wrist, no pull-back design.
 needs no account and works standalone offline. When linked via 8-digit code,
 the `dugoutrelief.com` relay carries only anonymous game-day state (uniform
 number, counts, batter-start pitch, inning, sport, limits, and rest bands)—
-never names or rosters. **Two words, never mixed:** "link" is the watch's
+never rosters, and short names only if the team's owner turns them on. **Two words, never mixed:** "link" is the watch's
 connection to Dugout Relief (`Not linked`, `Unlink phone`, `Up to date`);
 "online sync" is the web app's encrypted account feature across a coach's
 devices. Never call the watch link "sync".
@@ -282,7 +282,7 @@ One word per idea across watch and web app:
 | Crossing limit                 | At the limit                                  | Limit exceeded, Maxed out     |
 | Switching halves               | We're batting / Take the field                | Offense / Defense             |
 | Correcting a miscounted pitch  | Take off 1 pitch (menu), Undo (long Up)       | Decrement, Revert             |
-| Pitcher identity on watch      | `#12` (uniform number), Pitcher, New pitcher  | child's full name             |
+| Pitcher identity on watch      | `#12`, or `Hank` if turned on; Pitcher        | child's full name             |
 
 *\*In store or setup copy, "pair with an 8-digit code" is clear once; in-app
 status and menu controls use "link" / "Not linked" / "Unlink phone" and never
@@ -314,8 +314,8 @@ Publish only **Built** claims.
    code entered in Dugout Relief Settings, no account required, automatic
    updates of counts and batter-start markers to the web app's Dugout Pitching
    view (stays in step with Dugout Relief), automatic updates when the coach
-   changes pitchers or innings on the phone, and zero player names sent over
-   the relay (uniform numbers only).
+   changes pitchers or innings on the phone, and uniform numbers only
+   over the relay unless the team's owner turns on short names.
 
 ## 8. Feature & Surface Names
 
@@ -372,7 +372,7 @@ uniform numbers cross the link.
   feature).
 - "Your data never leaves the watch" when linked (the relay on
   `dugoutrelief.com` carries anonymous counts, limits, and uniform numbers; say
-  "no player names cross the link" and "works standalone offline").
+  "uniform numbers only, unless the team's owner turns on short names" and "works standalone offline").
 - "Guaranteed rule compliance" (limits come from Dugout Relief defaults or the
   coach's own settings and should always be checked against local league rules).
 - That the watch edits lineups, shows season stats,

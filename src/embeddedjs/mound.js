@@ -77,11 +77,13 @@ const restWords = (days) => (days ? plural(days, "rest day", "rest days") : "no 
 
 // Our half, with the order from Dugout Relief: who's up, not the count.
 const atBat = () => game.play.batting && game.batters.length > 0;
-// The batter `by` after the one up: "#7", or "batter 3" without a number.
+// The batter `by` after the one up: their name, "#7", or "batter 3".
 function batter(by) {
 	const i = (game.play.up + by) % game.batters.length, no = game.batters[i];
-	return no ? `#${no}` : `batter ${i + 1}`;
+	return link.nameOf(no, i + 1) || (no ? `#${no}` : `batter ${i + 1}`);
 }
+// The pitcher's name, or "#12"; "" for one with neither.
+const pitcherName = () => link.nameOf(game.pitcher.name.slice(1), 0) || game.pitcher.name;
 
 // Two short lines and their gauge colour (`C.fill`, `C.warn`, or `C.error`).
 function sentence(tight) {
@@ -212,7 +214,7 @@ function drawMound() {
 
 	// Name, and the link in words.
 	const no = up && game.batters[p.up];
-	const name = up ? (no ? "At bat" : `Batter ${p.up + 1}`) : pr.name || (pr.number ? "New pitcher" : "Pitcher");
+	const name = up ? link.nameOf(no, p.up + 1) || (no ? "At bat" : `Batter ${p.up + 1}`) : pitcherName() || (pr.number ? "New pitcher" : "Pitcher");
 	const align = L.round ? "center" : "left";
 	let status = L.round && !up ? `Inn ${p.inning} · ${statusWords()}` : statusWords();
 	let nx = L.name.x, nw = L.name.w, sx = L.status.x, sw = L.status.w;
@@ -341,7 +343,7 @@ function drawMenu() {
 	}
 	const first = Math.max(0, Math.min(menu.at - 2, menu.items.length - 5));
 	for (let i = 0; i < menu.items.length; i++) {
-		const label = menu.items[i][0];
+		const label = menu.items[i][2] ? armLabel(menu.items[i][2]) : menu.items[i][0];
 		const y = L.round ? ((H - rowH) >> 1) + (i - menu.at) * rowH : headH + 6 + (i - first) * rowH;
 		if (y < headH || y + rowH > H - (L.round ? 14 : 4)) continue;
 		const inset = shape.menuInset ? shape.menuInset(y, rowH) : 10, w = W - inset * 2;
@@ -355,7 +357,8 @@ function drawMenu() {
 	render.end();
 }
 
-// The launcher's line under the app's name: the count without opening it.
+// The launcher's line under the app's name: the count without opening it, so
+// a number, never a name.
 // Text goes to C a byte at a time: string arguments crash the FFI glue.
 let glanced = "";
 function glance() {
@@ -365,7 +368,7 @@ function glance() {
 	else if (pr.limit) line = `${who}: ${game.headline()} of ${pr.limit}${pr.sport === SPORT.SOFTBALL ? " innings" : ""}`;
 	if (line === glanced) return;
 	glanced = line;
-	const bytes = new Uint8Array(ArrayBuffer.fromString(line)); // UTF-8, so names keep their accents
+	const bytes = new Uint8Array(ArrayBuffer.fromString(line)); // UTF-8
 	for (let i = 0; i < bytes.length; i++) Natives.glance_put(i, bytes[i]);
 	Natives.glance_show(bytes.length);
 }
@@ -511,14 +514,18 @@ function show(title, items) {
 	redraw();
 }
 
-// Who can come in, best first, with what each has left.
+// One who can come in, with what they have left. Worked out as it's drawn:
+// names may be turned off while the list is open.
+function armLabel(arm) {
+	const a = arm.split("/"), no = a[0], limit = a[1], count = a[2];
+	const left = game.pitcher.sport === SPORT.SOFTBALL ? plural(limit - count, "inning", "innings") : `${limit - count} left`;
+	const who = link.nameOf(no) || `#${no}`;
+	return +limit ? `${who} · ${left}` : who;
+}
+
+// Who can come in, best first.
 function openPicker() {
-	const softball = game.pitcher.sport === SPORT.SOFTBALL;
-	const items = link.arms.split(";").map((arm) => {
-		const a = arm.split("/"), no = a[0], limit = a[1], count = a[2];
-		const left = softball ? plural(limit - count, "inning", "innings") : `${limit - count} left`;
-		return [+limit ? `#${no} · ${left}` : `#${no}`, ACT.PICK, arm];
-	});
+	const items = link.arms.split(";").map((arm) => ["", ACT.PICK, arm]);
 	items.push(["Others on phone", ACT.PHONE]);
 	show("New pitcher", items);
 }
@@ -528,8 +535,8 @@ function change(arm) {
 	const was = game.play.count, inning = game.lastInning();
 	if (arm) game.pickPitcher(arm);
 	else if (!game.takeBackPick()) return false;
-	const { name } = game.pitcher;
-	link.picked((arm ? "" : "-") + name.slice(1), was, inning);
+	link.picked((arm ? "" : "-") + game.pitcher.name.slice(1), was, inning);
+	const name = pitcherName();
 	haptics.tick(PITCH.IN_PLAY);
 	finish(0);
 	relight();
