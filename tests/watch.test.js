@@ -783,10 +783,26 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		const onPage = (over) => ({ live: true, pitcherNo: n, inning: 2, total: 20, uniform: "12", limit: 85, bands: "21:1", sport: "baseball", arms: ARMS, ...over });
 		pushFromPage(onPage());
 		await waitFor(() => game.pitcher.number === n && link.canPick());
-		// An older page that doesn't say who can come in: no picking.
-		pushFromPage(onPage({ arms: undefined }));
-		await waitFor(() => !link.canPick());
+		// Short names, only while Dugout Relief sends them.
+		const called = () => [link.nameOf("12", 0), link.nameOf("7"), link.nameOf("4"), link.nameOf("", 3), link.nameOf("", 0)];
+		assert.deepEqual(called(), ["", "", "", "", ""]);
+		pushFromPage(onPage({ names: "12=Hank;7=Sam H.;@3=Zoë" }));
+		await waitFor(() => link.nameOf("7") === "Sam H.");
+		assert.deepEqual(called(), ["Hank", "Sam H.", "", "Zoë", ""]);
+		assert.equal(link.nameOf("2", 9), "", "not 12's");
+		assert.equal(link.nameOf("5", 3), "Zoë", "a shared number: by spot");
+		assert.equal(game.pitcher.name, "#12", "picks still go by number");
+		assert.equal(JSON.parse(ls.getItem("link")).names, "12=Hank;7=Sam H.;@3=Zoë", "kept through a restart");
 		pushFromPage(onPage());
+		await waitFor(() => !link.nameOf("12"));
+		assert.deepEqual(called(), ["", "", "", "", ""]);
+		assert.equal(JSON.parse(ls.getItem("link")).names, "", "turned off: gone from the watch");
+		pushFromPage(onPage({ names: "@0=Ava;12=Hank" }));
+		await waitFor(() => link.nameOf("", 0) === "Ava");
+		// An older page that doesn't say who can come in: no picking.
+		pushFromPage(onPage({ arms: undefined, names: "@0=Ava;12=Hank" }));
+		await waitFor(() => !link.canPick());
+		pushFromPage(onPage({ names: "@0=Ava;12=Hank" }));
 		await waitFor(() => link.canPick());
 
 		game.pitch(game.PITCH.STRIKE);
@@ -797,6 +813,8 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		pick("4/75/12/21:1");
 		assert.deepEqual([game.pitcher.name, game.pitcher.limit, game.play.count, game.pitcher.number], ["#4", 75, 12, n + 1]);
 		assert.equal(game.play.strikes, 1, "the batter's count carries over");
+		assert.equal(link.nameOf("4", 0), "", "not the pitcher before's name");
+		assert.equal(link.nameOf("12"), "Hank");
 		assert.equal(link.arms, "7/85/0/21:1,36:2", "not offered again");
 		game.pitch(game.PITCH.BALL);
 		link.changed();

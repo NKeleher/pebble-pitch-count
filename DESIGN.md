@@ -273,8 +273,8 @@ characters `0`–`9` only)\
   title (`Out? Press S`).
 - **Letter** (`F.letter`, Gothic-Bold, 28px on Time 2 / 24px on Round 2): The
   three physical button letters (`B`, `S`, `F`).
-- **Name** (`F.name`, Gothic-Bold, 24px): Pitcher identifier (`#12`, `Pitcher`,
-  `New pitcher`).
+- **Name** (`F.name`, Gothic-Bold, 24px): Pitcher identifier (`#12`, or `Hank`
+  with short names on; `Pitcher`, `New pitcher`). At bat, the batter's name.
 - **Menu** (`F.menu`, Gothic-Bold, 24px): Full-screen menu item labels, and the
   `New pitcher` list (`#7 · 85 left`, `#7 · 6 innings`, `Others on phone`).
 - **Row / Sentence Small** (`F.row` & `F.sentenceSmall`, Gothic-Bold, 18px):
@@ -590,7 +590,8 @@ minutes idle (`IDLE_LIGHT_MS`).
 - **Don't** bundle full character sets in custom bitmap fonts; keep
   `BigShoulders-100` restricted to `0`–`9` to stay within Pebble RAM limits.
 - **Don't** transmit or render full player names over the watch link; use the
-  pitcher's uniform number (`#12`) or generic fallback (`Pitcher`).
+  uniform number (`#12`), the short name Dugout Relief sends once the team's
+  owner agrees (`Hank`, `Sam H.`), or the generic fallback (`Pitcher`).
 - **Don't** call the watch relay "sync", or promise lineup editing or
   season stats on the wrist.
 - **Don't** leave prompts or backlight awake indefinitely: `Out?` drains after

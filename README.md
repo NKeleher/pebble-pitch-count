@@ -28,9 +28,10 @@ code—no account required—or use it standalone offline in the dugout.
 - **Works with no signal:** Every pitch saves immediately to the watch, queues
   safely when cell signal or Bluetooth drops, and sends once the link returns.
   Shows how many pitches are waiting and how long since the last confirmed send.
-- **Private by default:** No account needed. No child names or rosters cross the
-  watch link—only the pitcher's uniform number (such as `#12`), counts, innings,
-  sport, and pitching limits.
+- **Private by default:** No account needed. The watch link carries uniform
+  numbers (such as `#12`), counts, innings, sport, and pitching limits. Short
+  names (`Hank`, `Sam H.`) cross it only if the team's owner turns them on in
+  Dugout Relief.
 - **Glanceable launcher status:** Updates Pebble's App Glance subtitle with the
   live count (`#12: 18 of 85` or `No game under way`).
 

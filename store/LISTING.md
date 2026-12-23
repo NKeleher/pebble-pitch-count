@@ -22,7 +22,7 @@ Pitch counts on your wrist for volunteer youth baseball and softball coaches.
 
 Count balls, strikes, fouls, and balls in play by feel on physical buttons while keeping your eyes on the pitcher. Distinct vibrations confirm each pitch and warn before Little League rest-day brackets and daily limits.
 
-Pair once with Dugout Relief (dugoutrelief.com) using an 8-digit code—no account required. Counts and batter-start markers flow straight back to your dugout Pitching view, and you can bring in the next pitcher from your wrist. While your team bats, see who's up, on deck, and in the hole. Pitcher changes on your phone, innings, daily limits, rest bands, and sport (baseball pitches or softball innings) update automatically on your watch. No child names cross the link—only uniform numbers, counts, and limits.
+Pair once with Dugout Relief (dugoutrelief.com) using an 8-digit code—no account required. Counts and batter-start markers flow straight back to your dugout Pitching view, and you can bring in the next pitcher from your wrist. While your team bats, see who's up, on deck, and in the hole. Pitcher changes on your phone, innings, daily limits, rest bands, and sport (baseball pitches or softball innings) update automatically on your watch. Only uniform numbers, counts, and limits cross the link, unless the team's owner turns on short names.
 
 Works with no signal in the dugout: every pitch saves immediately to the watch, queues safely when signal drops, and sends once the link returns. Also works standalone without linking.
 
