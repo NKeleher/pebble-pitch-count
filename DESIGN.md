@@ -304,6 +304,8 @@ final fallback):
   `F.sentenceSmall` (18px), swaps to tighter phrasing (`Finish batter`,
   `Dugout Settings`), and finally wraps whole words onto line 2 rather than
   clipping.
+- **Notices:** Step down from 18px to 14px before truncating. At bat, Round 2
+  has no ring, so its sentence and notices get a wider box (`layout.wide`).
 - **Waiting line:** Tries combinations from most informative to shortest
   (`of 85 · 3 waiting, last sent 4m ago` → `3 waiting, last sent 4m ago` →
   `3 waiting, 4m ago` → `of 85 · 3 waiting` → `3 waiting`) until one fits.

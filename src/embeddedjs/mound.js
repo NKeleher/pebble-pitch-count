@@ -247,7 +247,7 @@ function drawMound() {
 	if (!prompt || !L.prompt) text(line, F.of, ww && link.state === link.STATE.OFFLINE ? C.warn : C.muted, L.of.x, L.of.y, L.of.w, "center");
 
 	// The sentence: what comes next, in Warning or Error when it matters.
-	const s = L.sentence;
+	const s = (up && L.wide) || L.sentence;
 	if (!prompt && !notice) {
 		const lh = s.h >> 1;
 		let sf = F.sentence;
@@ -311,7 +311,8 @@ function drawMound() {
 	} else if (notice) {
 		const y = s.y + ((s.h - 30) >> 1) + rise;
 		render.drawRoundRect(s.x, y, s.w, 30, C.ink, 6);
-		text(notice, F.sentenceSmall, C.paper, s.x, y + 1, s.w, "center");
+		const small = width(notice, F.sentenceSmall) > s.w - 8;
+		text(notice, small ? F.status : F.sentenceSmall, C.paper, s.x, y + (small ? 4 : 1), s.w, "center");
 	}
 	render.end();
 }
