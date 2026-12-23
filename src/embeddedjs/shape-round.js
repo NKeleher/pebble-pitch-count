@@ -69,6 +69,8 @@ function key(z, lit, fill, sNow, sOnly) {
 	if (sOnly === 2 && z !== 1) return arrow(c.x, c.y, z, r >= 10 ? C.paper : C.ink);
 	const col = r >= 10 ? C.paper : z === 1 && sNow ? C.ink : sOnly === 1 ? C.track : C.muted;
 	text("BSF"[z], F.letter, col, c.x - 12, c.y - (F.letter.height >> 1) - 5, 24, "center");
+	// At bat, no sentence says what S does.
+	if (z === 1 && sOnly === 2) text(sNow, F.status, C.ink, c.x - 18, c.y + 6, 36, "center");
 }
 
 export function buttons(lit, fill, sNow, sOnly) {

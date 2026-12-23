@@ -458,7 +458,8 @@ hardware keys.
 - **At bat:** With a batting order, `B` and `F` become up and down arrows
   (`Prev`, `Next` on `emery`). The batter's number is the 100px headline in
   Relief Green, so it isn't read as a count; a batter with no number shows
-  their spot in Neutral Muted, named in the header (`Batter 3`). No gauge,
+  their spot in Neutral Muted, named in the header (`Batter 3`). `Field` sits
+  under `S` on both watches. No gauge,
   `of 85` or balls-strikes-outs row.
 - **Press & hold feedback:** A short press lights the key in Relief Green
   (`#005555`) for 120 ms. Holding a key animates a Relief Green fill rising
