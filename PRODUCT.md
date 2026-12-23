@@ -88,6 +88,10 @@ owner turns on short ones.
   number (`Batter 3` with no number), who's on deck and in the hole. Up and
   Down go back and on through the order. `Take the field` moves on by one, so
   the next batter leads off. An away game opens here.
+- **One at-bat (linked):** Balls, strikes, outs, our side, the inning, and who's
+  up are the same on the phone and the watch; either can change them. Dugout
+  Relief wins a clash, but no pitch counted here is lost to one. An extra
+  inning starts on the phone.
 - **Buttons-first controls (optional touch):**
   - Short press: Up = Ball (`B`), Select = Strike (`S`, or confirm active prompt
     / `Take the field` while batting), Down = Foul (`F`), Back = answer "not

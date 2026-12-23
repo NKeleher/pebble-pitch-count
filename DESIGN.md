@@ -495,13 +495,17 @@ top of the sentence area:
   that drains over 2500 ms; letting it run out, pressing Back, or counting the
   next pitch answers "safe".
 - **`Three outs` / `Press S to bat`:** Triggered on the 3rd out; stays open
-  until Select (switches to batting) or Back ("not yet").
+  until Select (switches to batting) or Back ("not yet"). A third out counted on
+  the phone opens it too.
 - **`New game?` / `Press S to start`:** Triggered from Menu or on launch when
   an in-progress game has sat idle for more than 6 hours.
 - **Notice toast:** Single-line 30px card shown for 2000 ms for confirmations
   and remote changes (`Not counted`, `Nothing to undo`, `Count is 0`,
   `Change on phone`, `New pitcher`, `#7 pitching`, `Back to #12`, `Inning N`,
-  `Count from Dugout`).
+  `Batting`, `In the field`, `Extras on phone`, `Count from Dugout`).
+- **A pitch or batter from the phone:** Quiet. The numbers move, with no buzz
+  and no toast over the sentence; the limit still lights red. A change of side
+  or inning is felt and said once, and closes an open menu or prompt.
 
 ### Touch Flash Pill
 

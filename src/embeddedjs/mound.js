@@ -216,7 +216,7 @@ function drawMound() {
 	const no = up && game.batters[p.up];
 	const name = up ? link.nameOf(no, p.up + 1) || (no ? "At bat" : `Batter ${p.up + 1}`) : pitcherName() || (pr.number ? "New pitcher" : "Pitcher");
 	const align = L.round ? "center" : "left";
-	let status = L.round && !up ? `Inn ${p.inning} · ${statusWords()}` : statusWords();
+	let status = L.round && !up ? `Inn ${game.inning()} · ${statusWords()}` : statusWords();
 	let nx = L.name.x, nw = L.name.w, sx = L.status.x, sw = L.status.w;
 	if (!L.round) {
 		const w = width(status, F.status) + 2;
@@ -283,7 +283,7 @@ function drawMound() {
 		const r = L.row, bs = `${p.balls}-${p.strikes}`, bw = width(bs, F.row);
 		if (L.ruleY) render.fillRectangle(C.track, r.x, L.ruleY, r.w, 1);
 		let x = L.round ? r.x + ((r.w - bw - 40) >> 1) : r.x;
-		if (!L.round) text(`Inning ${p.inning}`, F.row, C.ink, r.x, r.y, r.w, "right");
+		if (!L.round) text(`Inning ${game.inning()}`, F.row, C.ink, r.x, r.y, r.w, "right");
 		text(bs, F.row, C.ink, x, r.y, bw + 4);
 		x += bw + 12;
 		const cy = r.y + (r.h >> 1) + 2;
@@ -594,9 +594,9 @@ export function click(type) {
 		watch.light(false);
 		return watch.exit();
 	}
-	// Who's up is the watch's own: nothing to send.
 	if (keysOff() === 2) {
 		game.step(type === "up" ? -1 : 1);
+		link.changed();
 		if (type === "up") haptics.buzz(haptics.PAT.UNDO);
 		else haptics.tick(PITCH.BALL);
 		return animate({ key: KEY[type] });
@@ -685,6 +685,19 @@ export function refresh(news) {
 	glance();
 	if (!news) return redraw();
 	wake();
+	const p = game.play;
+	if (news <= link.NEWS.SIDE || news === link.NEWS.EXTRA) {
+		if (news > link.NEWS.BATTER) menu = null; // it goes by our side
+		if (news > link.NEWS.BATTER || prompt <= PROMPT.INNING) {
+			prompt = PROMPT.NONE;
+			later("prompt", 0);
+		}
+		// A pitch on the phone is seen, not felt: its numbers move here.
+		if (news === link.NEWS.BATTER) {
+			relight();
+			return p.outs > 2 && !p.batting && !prompt ? showPrompt(PROMPT.INNING) : animate({});
+		}
+	}
 	haptics.acknowledge();
 	if (news === link.NEWS.ENDED) {
 		menu = null; // it would hide the prompt, which is asked once
@@ -693,13 +706,13 @@ export function refresh(news) {
 		return showPrompt(PROMPT.ENDED);
 	}
 	haptics.tick(PITCH.IN_PLAY);
-	if (news === link.NEWS.PITCHER) menu = null; // who can come in changed too
-	if (news === link.NEWS.PITCHER || news === link.NEWS.INNING) {
+	if (news === link.NEWS.PITCHER) {
+		menu = null; // who can come in changed too
 		prompt = PROMPT.NONE;
 		later("prompt", 0);
 	}
 	relight();
-	say(news === link.NEWS.PITCHER ? "New pitcher" : news === link.NEWS.INNING ? `Inning ${game.play.inning + game.play.batting}` : "Count from Dugout");
+	say([, , `Inning ${game.inning()}`, p.batting ? "Batting" : "In the field", "Count from Dugout", "Extras on phone", "New pitcher"][news]);
 }
 
 export function start() {

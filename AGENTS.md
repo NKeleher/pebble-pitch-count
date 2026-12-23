@@ -85,11 +85,16 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
     `heard`, `pitcherNo`, `pageInning`, `pageSoftball`): offline watch pitches
     must never be overwritten by stale page snapshots, unchanged inning echoes
     must not snap local inning advances back, and higher `pitcherNo` always wins.
+  - Take the page's `play` and `inning` only once it has everything of ours
+    (`settled`), and otherwise leave `applied` alone: the page then says them
+    again. `game.inning()` is the page's number; `play.inning` is the last inning
+    we fielded, one behind it while an away team bats.
   - Never commit a `localhost` relay override in `src/embeddedjs/link.js`;
     `RELAY` must stay `{ host: "dugoutrelief.com", secure: true }`.
 - **Privacy:** The watch link carries uniform numbers (`#12`), counts,
   `batterFirst`, pitching changes, inning, sport, limits, rest bands, who can
-  come in (`arms`), and who bats (`order`, `batsFirst`). Child names only in
+  come in (`arms`), who bats (`order`, `batsFirst`), and the at-bat (`play`:
+  side, balls, strikes, outs, who's up). Child names only in
   `names`, which Dugout Relief sends only once the team's owner agrees: short
   ones, shown on screen (`link.nameOf`), never sent back, never in the
   launcher's line, and dropped when a message comes without them.

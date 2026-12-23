@@ -15,6 +15,10 @@
 // The message says "pitcher number P's count is now N". Either side may move
 // to a new pitcher; the higher number wins. A pick made here goes in every
 // message until Dugout Relief has it; if both changed at once, its own stands.
+//
+// Our side, the inning, the batter's count, outs and who's up go both ways
+// too. Dugout Relief's are taken once it has all of ours; set aside, they
+// aren't heard, and it says them again.
 import { cancel, ring } from "clock";
 import * as game from "game";
 import * as haptics from "haptics";
@@ -26,7 +30,7 @@ const BASE = `${RELAY.secure ? "https" : "http"}://${RELAY.host}${RELAY.port ? `
 
 export const STATE = { WAITING: 0, OK: 1, OFFLINE: 2 };
 // What Dugout Relief changed, for the screen to say once.
-export const NEWS = { NONE: 0, COUNT: 1, INNING: 2, PITCHER: 3, ENDED: 4 };
+export const NEWS = { NONE: 0, BATTER: 1, INNING: 2, SIDE: 3, COUNT: 4, EXTRA: 5, PITCHER: 6, ENDED: 7 };
 
 const RETRY_FIRST_MS = 1000;
 const RETRY_MAX_MS = 30000;
@@ -52,6 +56,7 @@ let applied = 0;
 let pageInning = 0; // last inning seen from the page; unchanged echoes don't clobber local advance
 let pageSoftball = -1; // last softball innings total seen from the page
 let pageEnded = 0; // 1 once we've handled the page's ended flag for this game
+let saidPlay = false; // told a page that sends no at-bat that we keep one
 let onChange;
 // Who can come in, from Dugout Relief, best first: "7/85/0/21:1,36:2;4/75/12/"
 // is each one's number, limit, count so far and rest bands.
@@ -227,6 +232,7 @@ function unlink() {
 	acked = seq;
 	after = lastPost = applied = appCount = appTime = pageInning = pageEnded = 0;
 	pageSoftball = -1;
+	saidPlay = false;
 	arms = changes = names = "";
 	game.setOrder("");
 	save();
@@ -245,7 +251,7 @@ async function sendLatest() {
 	// heard: the page's last message read, so it can tell a count made before
 	// a change on the phone (which wins) from one made after.
 	const to = id;
-	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: applied, ...(changes && { changes }) };
+	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: applied, play: game.atBat(), inning: game.inning(), ...(changes && { changes }) };
 	const send = request("send", "POST", `links/${id}/messages`, { op: "count", ...sent });
 	inFlight = lastReq;
 	try {
@@ -317,12 +323,12 @@ function received(b, relaySeq) {
 		);
 	}
 	let inningChanged = false;
-	if (typeof b.inning === "number" && b.inning >= 1 && theirs >= mine) {
+	if (!b.play && typeof b.inning === "number" && b.inning >= 1 && theirs >= mine) {
 		const inn = b.inning | 0;
 		if (inn !== pageInning) {
 			if (game.adoptInning(inn, b.batsFirst && pageInning ? inn - pageInning : 0)) {
 				inningChanged = true;
-				if (news < NEWS.INNING) news = NEWS.INNING;
+				if (!news) news = NEWS.INNING;
 			} else if (b.batsFirst && inn === 1 && !total && !game.inProgress()) game.endFielding();
 			pageInning = inn;
 		}
@@ -331,14 +337,28 @@ function received(b, relaySeq) {
 	if (softball) {
 		if (total !== null && theirs >= mine && (total !== pageSoftball || inningChanged)) {
 			pageSoftball = total;
-			if (game.adoptCount(total) && news < NEWS.COUNT) news = NEWS.COUNT;
+			if (game.adoptCount(total) && !news) news = NEWS.COUNT;
 		}
 	} else if (total !== null && theirs >= mine && settled) {
-		if (game.adoptCount(total) && news < NEWS.COUNT) news = NEWS.COUNT;
+		if (game.adoptCount(total) && !news) news = NEWS.COUNT;
 		confirmed(total);
 	}
+	// The at-bat, after the count its pitches made.
+	if (b.play && theirs >= mine && settled) {
+		// Past its last inning, it stays where it was: extra innings start there.
+		const extra = b.inning === pageInning && game.inning() > b.inning;
+		const did = game.adoptPlay(b.play, b.inning, b.batsFirst);
+		// The same numbers: NEWS.BATTER, INNING and SIDE.
+		if (did && news < NEWS.PITCHER) news = extra ? NEWS.EXTRA : did;
+		pageInning = b.inning;
+	}
+	// It keeps sides once it hears that the watch does: said once, unasked.
+	if (live && !b.play && settled && !saidPlay) {
+		saidPlay = true;
+		seq++;
+	}
 	// A count for the pitcher before a pick isn't taken here, so isn't heard.
-	if (!(theirs < mine && changes) && (softball || total === null || theirs < mine || settled)) applied = Math.max(applied, relaySeq);
+	if (!(theirs < mine && changes) && (((softball || total === null) && !b.play) || theirs < mine || settled)) applied = Math.max(applied, relaySeq);
 	if (typeof b.tapCount === "boolean" && b.tapCount !== tap) {
 		tap = b.tapCount;
 		try {
@@ -380,7 +400,7 @@ async function poll() {
 				save();
 				trace(`code ${code || "claimed"}\n`);
 				onChange();
-				sendLatest(); // just linked: what the watch has counted
+				sendLatest();
 			}
 			if (data.latest < after) {
 				after = lastPost = applied = 0; // the relay restarted: its numbers began again

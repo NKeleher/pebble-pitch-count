@@ -68,6 +68,8 @@ let bandsRaw = "";
 // Who bats, from Dugout Relief: uniform numbers in order, "" for none.
 export let batters = [];
 export let changedAt = 0; // ms; 0 never
+// 1: we bat first each inning (the away team), so batting starts one.
+let away = 0;
 
 function write(touch) {
 	if (touch) changedAt = Date.now();
@@ -77,7 +79,7 @@ function write(touch) {
 			v: VERSION,
 			p: pack(play),
 			u: undoStack,
-			r: [name, limit, bandsRaw, sport, number],
+			r: [name, limit, bandsRaw, sport, number, away],
 			o: batters.join(","),
 			t: changedAt,
 		});
@@ -104,6 +106,7 @@ export function load() {
 	batters = saved.o ? saved.o.split(",") : [];
 	const r = Array.isArray(saved.r) ? saved.r : [];
 	pitcher.number = r[4] | 0;
+	away = r[5] | 0;
 	setPitcher(typeof r[0] === "string" ? r[0] : "", r[1] | 0, typeof r[2] === "string" ? r[2] : "", r[3] | 0, false);
 }
 
@@ -187,6 +190,8 @@ export function endFielding() {
 	play.batting = 1;
 	// Batting first, before a pitch or an out, isn't fielding: inning 1 is next.
 	if (play.outs) play.fieldedYet = 1;
+	// Softball's page goes by its schedule: it says when we bat first.
+	if (!play.fieldedYet && !pitcher.sport) away = 1;
 	play.outs = 0;
 	endBatter();
 	write(1);
@@ -299,6 +304,7 @@ export function lastInning() {
 function clear(number, clearLimits) {
 	play = unpack();
 	dropHistory();
+	away = 0;
 	pitcher.number = number;
 	pitcher.name = "";
 	if (clearLimits) setPitcher("", 0, "", SPORT.BASEBALL, false);
@@ -370,18 +376,59 @@ export function adoptCount(count) {
 	return true;
 }
 
-/** Dugout Relief changed the inning on the phone (forward or back). `turn`,
+/** The inning as Dugout Relief numbers it: `play.inning` is the last one we
+ *  fielded, and an away team at bat has begun the next. */
+export const inning = () => play.inning + (away && play.batting && play.fieldedYet ? 1 : 0);
+
+/** The at-bat for Dugout Relief: side (1: batting), balls, strikes, outs and
+ *  who's up, from 0. 99 without an order: no one it knows. */
+export const atBat = () => [play.batting, play.balls, play.strikes, play.outs, batters.length ? play.up : 99].join("/");
+
+/** Dugout Relief's at-bat, as atBat() writes it, in its inning. After its
+ *  count. Returns what changed: 0 nothing, 1 the batter, 2 the inning, 3 the
+ *  side. */
+export function adoptPlay(text, inn, batsFirst) {
+	away = batsFirst ? 1 : 0;
+	const a = text.split("/"), bat = +a[0], balls = +a[1], strikes = +a[2], n = batters.length;
+	if (!n) a[4] = 99; // as atBat() has it: our own coming back isn't news
+	const same = inning() === inn;
+	if (same && a.join("/") === atBat()) return 0;
+	const turned = bat !== play.batting;
+	dropHistory();
+	if (a[4] < n) {
+		// One back is Previous; anything else went on, past the end or not.
+		const on = (a[4] - play.up + n) % n;
+		play.up = +a[4];
+		play.batted += on === n - 1 && n > 2 ? -1 : on;
+	}
+	const last = bat && away && inn > 1 ? inn - 1 : inn;
+	if (last !== play.inning) play.pitchedThisInning = 0;
+	play.inning = last;
+	if (bat || inn > 1) play.fieldedYet = bat && away && inn === 1 ? 0 : 1;
+	// Another batter, seen from their count: they came up that many pitches ago.
+	if (balls + strikes && (!play.batterOpen || balls < play.balls || strikes < play.strikes)) play.batterFirst = Math.max(1, play.count - balls - strikes + 1);
+	play.batterOpen = balls + strikes ? 1 : 0;
+	play.balls = balls;
+	play.strikes = strikes;
+	play.outs = +a[3];
+	play.batting = bat;
+	write(1);
+	return turned ? 3 : same ? 1 : 2;
+}
+
+/** The inning changed on a page that sends no at-bat (forward or back). `turn`,
  *  only when we bat first: 1, it went on, so we're up, and Take the field is
  *  what adds the inning here; -1, it went back, so we're in the field. Going
  *  on to a half that's already begun or over here is old news. */
-export function adoptInning(inning, turn) {
-	inning = Math.max(1, Math.min(inning | 0, 99));
-	const bat = turn > 0 ? 1 : 0, last = inning - bat;
-	if (bat ? play.inning + (play.batting && play.fieldedYet) >= inning : last === play.inning && !(turn && play.batting)) return false;
-	if (!bat && play.batting && inning > play.inning) leadOff();
+export function adoptInning(inn, turn) {
+	inn = Math.max(1, Math.min(inn | 0, 99));
+	const bat = turn > 0 ? 1 : 0, last = inn - bat;
+	if (turn) away = 1;
+	if (bat ? play.inning + (play.batting && play.fieldedYet) >= inn : last === play.inning && !(turn && play.batting)) return false;
+	if (!bat && play.batting && inn > play.inning) leadOff();
 	if (last !== play.inning) play.pitchedThisInning = 0;
 	play.inning = last;
-	if (inning > 1) play.fieldedYet = 1;
+	if (inn > 1) play.fieldedYet = 1;
 	play.outs = 0;
 	play.batting = bat;
 	endBatter();
