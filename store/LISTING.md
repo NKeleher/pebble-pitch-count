@@ -37,13 +37,17 @@ Built for Pebble Time 2 and Pebble Time Round 2. Free, with no account or ads. L
 
 ## Release Notes (`1.4.0`)
 
-- Your phone and your watch now share one at-bat: balls, strikes, outs, the inning, and who's up. Change it on either.
-- At the limit, the menu opens on New pitcher.
-- A pitch counted on your phone that reaches the limit now sets off the watch's limit alarm.
-- Next and Prev at bat no longer buzz: a buzz means a pitch or a warning.
-- New pitcher (without a phone linked) and Unlink phone ask first.
-- Easier to read on Pebble Time Round 2, with room for longer names.
-- Fixed: a tap could be missed, and animations could jump.
+Your phone and your watch now keep the same at-bat. Balls, strikes, outs, the inning, and who's up match on both, and you can change them on either.
+
+- Switch between batting and the field on one, and the other follows.
+- When a pitch counted on your phone reaches the limit, the watch gives its limit alarm too.
+- Quicker pitching changes in baseball: at the limit, once the batter is done, the menu opens on New pitcher.
+- Moving through the batting order no longer buzzes, so it can't feel like a pitch.
+- Unlink phone now asks first. So does New pitcher when no phone is linked.
+- Easier to read, with more room for names on Pebble Time Round 2.
+- Fixed: a tap on the screen could be missed.
+
+Sharing the at-bat needs a linked phone with a game started in Dugout Relief. Extra innings start on the phone.
 
 ## Visual Assets
 
