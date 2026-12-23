@@ -310,8 +310,10 @@ function clear(number, clearLimits) {
 	if (clearLimits) setPitcher("", 0, "", SPORT.BASEBALL, false);
 }
 
+/** Not linked (`clearLimits`), the count of pitchers starts over: the first is
+ *  no "New pitcher". Linked, Dugout Relief must see a number it hasn't. */
 export function newGame(clearLimits) {
-	clear(pitcher.number + 1, clearLimits);
+	clear(clearLimits ? 0 : pitcher.number + 1, clearLimits);
 	write(1);
 }
 

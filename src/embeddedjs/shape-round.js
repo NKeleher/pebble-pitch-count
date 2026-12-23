@@ -37,6 +37,9 @@ let notchBands = null, notchLimit = 0, notches = [];
 // rest band.
 export function gauge(color, sweep) {
 	const pr = game.pitcher, cx = CENTER, cy = CENTER, outer = cx - INSET;
+	// A degree wider in a darker gray, under the track: it alone is too pale to
+	// see where it ends in the sun.
+	render.drawCircle(C.muted, cx, cy, outer, ARC_START - 1, ARC_START + ARC_SWEEP + 1);
 	render.drawCircle(C.track, cx, cy, outer, ARC_START, ARC_START + ARC_SWEEP);
 	const deg = pr.limit ? Math.floor((ARC_SWEEP * Math.min(game.headline(), pr.limit) * sweep) / pr.limit) : 0;
 	if (deg > 0) render.drawCircle(color, cx, cy, outer, ARC_START, ARC_START + deg);

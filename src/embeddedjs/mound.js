@@ -253,7 +253,6 @@ function drawMound() {
 	// The sentence: what comes next, in Warning or Error when it matters.
 	const s = (up && L.wide) || L.sentence;
 	if (!prompt && !notice) {
-		const lh = s.h >> 1;
 		let sf = F.sentence;
 		if (width(a, sf) > s.w || width(b, sf) > s.w) sf = F.sentenceSmall;
 		if (width(a, sf) > s.w || width(b, sf) > s.w) (words = sentence(true)), (a = words[0]), (b = words[1]); // still too wide: the shorter wording...
@@ -266,8 +265,10 @@ function drawMound() {
 			a = a.slice(0, sp);
 		}
 		const sc = tone === C.fill ? C.ink : tone;
-		text(a, sf, sc, s.x, b ? s.y : s.y + (lh >> 1) - 2, s.w, "center");
-		text(b, sf, sc, s.x, s.y + lh - 2, s.w, "center");
+		// Lines sit one font height apart, centered in the box.
+		const y = s.y + ((s.h - sf.height * (b ? 2 : 1)) >> 1) - (b ? 2 : 3);
+		text(a, sf, sc, s.x, y, s.w, "center");
+		text(b, sf, sc, s.x, y + sf.height, s.w, "center");
 	}
 
 	// Balls-strikes, then three out dots, filled or outlined; the inning at
@@ -325,12 +326,14 @@ function drawMound() {
 // The menu: a list on Relief Green, Up and Down to move, Select to choose.
 // Round 2 centers the chosen row in the widest chord; Time 2 fills 5 rows cleanly.
 function drawMenu() {
-	const rowH = 36, W = render.width, H = render.height, headH = L.round ? 34 : 26;
+	const rowH = 36, W = render.width, H = render.height, headH = L.round ? 38 : 26;
 	render.begin();
 	render.fillRectangle(C.fill, 0, 0, W, H);
 	const pos = `${menu.at + 1} / ${menu.items.length}`;
 	if (L.round) {
-		text(`${menu.title} · ${pos}`, F.status, C.paper, 40, 16, W - 80, "center");
+		// As wide as the glass is there: "New pitcher · 1 / 9" fits, and Dugout
+		// Relief lists no more than that.
+		text(`${menu.title} · ${pos}`, F.status, C.paper, 61, 20, 138, "center");
 	} else {
 		text(menu.title, F.status, C.paper, 10, 5, W - 20, "left");
 		text(pos, F.status, C.paper, 10, 5, W - 20, "right");
@@ -599,18 +602,21 @@ export function press(type, down) {
 		if (anim?.hold !== undefined) animate({}); // let go early: just a click
 		return;
 	}
-	// Only where the hold does something: not under a prompt or the menu.
-	if (menu || prompt || (type === "select" && game.play.batting)) return;
+	// Only where the hold does something: not under the menu, or a prompt that
+	// waits for S or Back.
+	if (menu || prompt > PROMPT.OUT || (type === "select" && game.play.batting)) return;
 	animate({ hold: KEY[type] });
 }
 
 export function longPress(type) {
+	// Any press lights the screen and quiets the limit's alarm, as in click(),
+	// even one that does nothing else.
 	wake();
 	haptics.acknowledge();
-	if (menu) return;
+	if (menu || prompt > PROMPT.OUT) return;
 	if (type === "up") change() || takeBack(game.undo(), "Nothing to undo");
 	else if (type === "down") openMenu();
-	else if (prompt <= PROMPT.OUT) {
+	else {
 		if (!game.play.batting) showFlash(KEY.select, "In play");
 		pitch(PITCH.IN_PLAY);
 	}
@@ -635,11 +641,13 @@ function tapped(p) {
 	pitch(z, z); // the same numbers as PITCH and KEY
 }
 
-// The sensor uses power: it runs only while Dugout Relief has taps on.
+// The sensor uses power: it runs only while the watch's own Touch setting and
+// Dugout Relief both have taps on.
 let touch = null;
 function setTouch() {
-	if (link.tap === !!touch || !device.sensor?.Touch) return;
-	if (link.tap) startTouch();
+	const want = link.tap && !!Natives.touch_enabled();
+	if (want === !!touch || !device.sensor?.Touch) return;
+	if (want) startTouch();
 	else {
 		touch.close();
 		touch = null;
@@ -679,8 +687,9 @@ export function refresh(news) {
 	setTouch();
 	glance();
 	if (!news) return redraw();
-	wake();
 	const p = game.play, hit = game.atLimit() && !limited;
+	// A quiet pitch on the phone doesn't hold the light on.
+	if (news !== link.NEWS.BATTER || hit || p.outs > 2) wake();
 	if (news <= link.NEWS.SIDE || news === link.NEWS.EXTRA) {
 		if (news > link.NEWS.BATTER) menu = null; // it goes by our side
 		if (news > link.NEWS.BATTER || prompt <= PROMPT.INNING) {
@@ -721,6 +730,7 @@ export function start() {
 	if (game.inProgress() && game.changedAt && Date.now() - game.changedAt > STALE_GAME_MS) prompt = PROMPT.NEW_GAME;
 	setTouch();
 	watch.addEventListener("minutechange", () => {
+		setTouch(); // the watch's setting has no event of its own
 		const qt = Natives.quiet_time();
 		if (qt === lastQuiet && !(link.waiting() && link.linked())) return;
 		lastQuiet = qt;

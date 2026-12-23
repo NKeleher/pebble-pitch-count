@@ -97,7 +97,8 @@ owner turns on short ones.
     / `Take the field` while batting), Down = Foul (`F`), Back = answer "not
     yet" to a prompt or exit the app.
   - Long press (500 ms): Up = `Undo` (12-step history), Select = `In play`
-    (opens a 2.5 s `Out? Press S` prompt), Down = open `Menu`.
+    (opens a 2.5 s `Out? Press S` prompt), Down = open `Menu`. None of them
+    works under any other prompt: answer it, or press Back, first.
   - Optional touch (honors Pebble Settings > Touch and Dugout Relief's tap
     toggle; disabled while batting or in Menu): tap aligned with `B`, `S`, or
     `F` counts that pitch; horizontal swipe across glass records `In play`.
@@ -116,7 +117,8 @@ owner turns on short ones.
   limit (1 inning left in softball), rest-band crossing, and daily limit
   (repeating once after 20 s until acknowledged); RGB backlight tint on Pebble
   Time 2 (orange at band crossing, red at daily limit while we field, the coach's own color otherwise);
-  backlight stays on during active play and releases after 15 minutes idle;
+  backlight stays on during active play and releases after 15 minutes idle
+  (pitches counted on the phone don't hold it on);
   launcher App Glance displays live count (`#12: 18 of 85` or
   `No game under way`).
 - **Hardware & technical constraints:**

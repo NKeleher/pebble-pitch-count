@@ -33,6 +33,10 @@ function next() {
 // the page's messages; each is the whole state, so the newest is enough. A
 // game that ended before it still ended, unless the next one is under way.
 const ROOM = 1100;
+// The whole reply, in bytes: an accented letter takes two, and each quote is
+// escaped.
+const REPLY_MAX = 1900;
+const bytes = (s) => unescape(encodeURIComponent(s)).length;
 function fit(text) {
 	try {
 		const d = JSON.parse(text);
@@ -43,7 +47,7 @@ function fit(text) {
 			text = JSON.stringify(d);
 		}
 	} catch (err) {}
-	return text.length <= ROOM ? text : ""; // never overflow the watch's 2 KB inbox
+	return text.length <= ROOM && bytes(JSON.stringify({ n: 1e9, s: 200, b: text })) <= REPLY_MAX ? text : ""; // never overflow the watch's 2 KB inbox
 }
 
 let said = false;
@@ -73,7 +77,7 @@ Pebble.addEventListener("appmessage", (e) => {
 	x.open(q.m, q.u);
 	if (q.t) x.setRequestHeader("Authorization", `Bearer ${q.t}`);
 	if (q.b) x.setRequestHeader("Content-Type", "application/json");
-	x.timeout = 40000;
+	x.timeout = q.m === "GET" ? 33000 : 9000; // just before the watch gives up (link.js, request)
 	x.onload = () => send({ n: q.n, s: x.status, b: x.status >= 200 && x.status <= 299 ? fit(x.responseText) : "" });
 	x.onerror = x.ontimeout = () => send({ n: q.n, s: 0 });
 	x.send(q.b || null);
