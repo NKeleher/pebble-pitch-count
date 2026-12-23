@@ -35,7 +35,9 @@ Controls:
 Built for Pebble Time 2 and Pebble Time Round 2. Free, with no account or ads. Limits come from Dugout Relief defaults or your own settings—always confirm with your league rules.
 <!-- description:end -->
 
-## Release Notes (`1.4.0`)
+## Release Notes
+
+### `1.4.0`
 
 Your phone and your watch now keep the same at-bat. Balls, strikes, outs, the inning, and who's up match on both, and you can change them on either.
 
@@ -48,6 +50,35 @@ Your phone and your watch now keep the same at-bat. Balls, strikes, outs, the in
 - Fixed: a tap on the screen could be missed.
 
 Sharing the at-bat needs a linked phone with a game started in Dugout Relief. Extra innings start on the phone.
+
+### `1.3.0`
+
+See names instead of numbers, if you want them.  
+
+- Turn on "Show names on the watch" in Dugout Relief: Settings, Game day. It's off by default, and on a synced team only the owner can change it. 
+- Short names only: a first name or nickname, with a last initial if two match. 
+- Names show for the pitcher, the New pitcher list, and who's at bat, on deck, and in the hole. 
+- Names pass through Dugout Relief's server, which could read them, and are deleted within 12 hours. Turn them off any time to go back to numbers.  
+
+Needs a linked phone.
+
+### `1.2.0`
+
+- Bring in the next pitcher from your watch: Menu, then New pitcher. Dugout Relief lists who can come in, best first, with what each has left.
+- Works with no signal: the change and both pitch counts are sent when you're back in range. 
+- Picked the wrong one? Hold Up before the first pitch to take it back.
+
+Uses less memory.
+
+### `1.1.0`
+
+- Reset game: clear the watch's game without sending anything to Dugout Relief. It's in the menu when a game is under way on an unlinked watch, or when a linked watch has counts that haven't been sent yet.
+- Game ended: when you end the game in Dugout Relief, the watch asks if you want to close it there too.
+- Clearer message on a linked watch when no game is under way: "Start the game in Dugout Relief".
+
+### `1.0.0`
+
+Initial release for Pebble Time 2 and Pebble Time Round 2. Count baseball pitches with Little League finish-the-batter rest brackets and track softball innings, standalone offline or linked to dugoutrelief.com with an 8-digit code.
 
 ## Visual Assets
 
