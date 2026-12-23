@@ -15,18 +15,21 @@
 // The message says "pitcher number P's count is now N". Either side may move
 // to a new pitcher; the higher number wins. A pick made here goes in every
 // message until Dugout Relief has it; if both changed at once, its own stands.
+//
+// Our side, the inning, the batter's count, outs and who's up go both ways
+// too. Dugout Relief's are taken once it has all of ours; set aside, they
+// aren't heard, and it says them again.
 import { cancel, ring } from "clock";
 import * as game from "game";
 import * as haptics from "haptics";
 import Message from "pebble/message";
 
-// The emulator's scripts swap in localhost:8000 over http.
-const RELAY = { host: "dugoutrelief.com", secure: true };
-const BASE = `${RELAY.secure ? "https" : "http"}://${RELAY.host}${RELAY.port ? `:${RELAY.port}` : ""}/api/v1/watch/`;
+// The emulator's scripts swap in http://localhost:8000.
+const BASE = "https://dugoutrelief.com/api/v1/watch/";
 
 export const STATE = { WAITING: 0, OK: 1, OFFLINE: 2 };
 // What Dugout Relief changed, for the screen to say once.
-export const NEWS = { NONE: 0, COUNT: 1, INNING: 2, PITCHER: 3, ENDED: 4 };
+export const NEWS = { NONE: 0, BATTER: 1, INNING: 2, SIDE: 3, COUNT: 4, EXTRA: 5, PITCHER: 6, ENDED: 7 };
 
 const RETRY_FIRST_MS = 1000;
 const RETRY_MAX_MS = 30000;
@@ -52,6 +55,7 @@ let applied = 0;
 let pageInning = 0; // last inning seen from the page; unchanged echoes don't clobber local advance
 let pageSoftball = -1; // last softball innings total seen from the page
 let pageEnded = 0; // 1 once we've handled the page's ended flag for this game
+let saidPlay = false; // told a page that sends no at-bat that we keep one
 let onChange;
 // Who can come in, from Dugout Relief, best first: "7/85/0/21:1,36:2;4/75/12/"
 // is each one's number, limit, count so far and rest bands.
@@ -71,38 +75,36 @@ export let code = ""; // shown until the page claims the link
 export let live = true; // false: the page has no game under way
 export let tap = localStorage.getItem("tap") !== "0";
 
+// Saved as a list: a name for each would cost the watch's memory. Until 1.4.0
+// it was an object with these in the same order, so both read the same way.
+// Only ever add to the end.
 function load() {
 	try {
-		const s = JSON.parse(localStorage.getItem("link") ?? "{}");
-		seq = s.seq | 0;
-		acked = Math.min(s.acked | 0, seq);
-		appCount = s.appCount | 0;
-		appTime = s.appTime || 0;
-		id = s.id || "";
-		token = s.token || "";
-		code = s.code || ""; // an unclaimed link stays unclaimed after a restart
+		const s = Object.values(JSON.parse(localStorage.getItem("link") ?? "[]"));
+		seq = s[0] | 0;
+		acked = Math.min(s[1] | 0, seq);
+		appCount = s[2] | 0;
+		appTime = s[3] || 0;
+		id = s[4] || "";
+		token = s[5] || "";
+		code = s[6] || ""; // an unclaimed link stays unclaimed after a restart
 		// Where the watch was on the relay: from 0, an old page count would
 		// count as new and undo pitches already sent.
-		after = s.after | 0;
-		lastPost = s.lastPost | 0;
-		applied = s.applied | 0;
-		pageInning = s.pageInning | 0;
-		pageSoftball = typeof s.pageSoftball === "number" ? s.pageSoftball : -1;
-		pageEnded = s.pageEnded ? 1 : 0;
-		arms = s.arms || "";
-		changes = s.changes || "";
-		names = s.names || "";
-	} catch {
-		seq = acked = appCount = appTime = 0;
-	}
+		after = s[7] | 0;
+		lastPost = s[8] | 0;
+		applied = s[9] | 0;
+		pageInning = s[10] | 0;
+		pageSoftball = s[11] ?? -1;
+		pageEnded = s[12] | 0;
+		arms = s[13] || "";
+		changes = s[14] || "";
+		names = s[15] || "";
+	} catch {}
 }
 
 function save() {
 	try {
-		localStorage.setItem(
-			"link",
-			JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball, pageEnded, arms, changes, names }),
-		);
+		localStorage.setItem("link", JSON.stringify([seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball, pageEnded, arms, changes, names]));
 	} catch {}
 }
 
@@ -180,12 +182,10 @@ function flush() {
 
 // A send gives up soon, so a relay that's gone shows as No signal; a poll
 // waits out the relay's hold.
-const TIMEOUT_MS = { send: 10000, poll: (POLL_WAIT_S + 10) * 1000 };
-
-function request(lane, method, path, body) {
+function request(method, path, body) {
 	return new Promise((resolve, reject) => {
 		const n = ++lastReq;
-		const timer = ring(TIMEOUT_MS[lane], () => {
+		const timer = ring(method === "GET" ? (POLL_WAIT_S + 10) * 1000 : 10000, () => {
 			replies.delete(n);
 			reject(new Error("timeout"));
 		});
@@ -217,17 +217,10 @@ function request(lane, method, path, body) {
 // over with a new code.
 const gone = (e) => e.message === "http 401" || e.message === "http 404";
 function unlink() {
-	if (retryTimer) {
-		cancel(retryTimer);
-		retryTimer = null;
-	}
-	retryMs = RETRY_FIRST_MS;
+	discard();
 	id = token = code = "";
 	inFlight = 0;
-	acked = seq;
-	after = lastPost = applied = appCount = appTime = pageInning = pageEnded = 0;
-	pageSoftball = -1;
-	arms = changes = names = "";
+	saidPlay = false;
 	game.setOrder("");
 	save();
 	onChange();
@@ -245,8 +238,8 @@ async function sendLatest() {
 	// heard: the page's last message read, so it can tell a count made before
 	// a change on the phone (which wins) from one made after.
 	const to = id;
-	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: applied, ...(changes && { changes }) };
-	const send = request("send", "POST", `links/${id}/messages`, { op: "count", ...sent });
+	const sent = { seq, count: p.count, batterFirst: p.batterFirst, pitcherNo: game.pitcher.number, heard: applied, play: game.atBat(), inning: game.inning(), ...(changes && { changes }) };
+	const send = request("POST", `links/${id}/messages`, { op: "count", ...sent });
 	inFlight = lastReq;
 	try {
 		const posted = await send;
@@ -312,33 +305,49 @@ function received(b, relaySeq) {
 		game.setPitcher(
 			b.uniform ? `#${b.uniform}` : "",
 			b.limit,
-			typeof b.bands === "string" ? b.bands : null,
+			b.bands,
 			softball ? game.SPORT.SOFTBALL : game.SPORT.BASEBALL,
 		);
 	}
 	let inningChanged = false;
-	if (typeof b.inning === "number" && b.inning >= 1 && theirs >= mine) {
+	if (!b.play && typeof b.inning === "number" && b.inning >= 1 && theirs >= mine) {
 		const inn = b.inning | 0;
 		if (inn !== pageInning) {
 			if (game.adoptInning(inn, b.batsFirst && pageInning ? inn - pageInning : 0)) {
 				inningChanged = true;
-				if (news < NEWS.INNING) news = NEWS.INNING;
+				if (!news) news = NEWS.INNING;
 			} else if (b.batsFirst && inn === 1 && !total && !game.inProgress()) game.endFielding();
 			pageInning = inn;
 		}
 	}
-	// Softball innings follow the page; baseball counts follow the page once settled.
-	if (softball) {
-		if (total !== null && theirs >= mine && (total !== pageSoftball || inningChanged)) {
-			pageSoftball = total;
-			if (game.adoptCount(total) && news < NEWS.COUNT) news = NEWS.COUNT;
-		}
-	} else if (total !== null && theirs >= mine && settled) {
-		if (game.adoptCount(total) && news < NEWS.COUNT) news = NEWS.COUNT;
+	// Baseball counts follow the page once settled.
+	const { count, inning } = game.play;
+	if (!softball && total !== null && theirs >= mine && settled) {
+		if (game.adoptCount(total) && !news) news = NEWS.COUNT;
 		confirmed(total);
 	}
+	// The at-bat, after the count its pitches made.
+	if (b.play && theirs >= mine && settled) {
+		// Past its last inning, it stays where it was: extra innings start there.
+		const extra = b.inning === pageInning && game.inning() > b.inning;
+		const did = game.adoptPlay(b.play, b.inning, b.batsFirst, game.play.count - count);
+		// The same numbers: NEWS.BATTER, INNING and SIDE.
+		if (did && news < NEWS.PITCHER) news = extra ? NEWS.EXTRA : did;
+		pageInning = b.inning;
+		inningChanged = game.play.inning !== inning;
+	}
+	// Softball innings follow the page, once we're in the inning they're for.
+	if (softball && total !== null && theirs >= mine && (total !== pageSoftball || inningChanged)) {
+		pageSoftball = total;
+		if (game.adoptCount(total) && !news) news = NEWS.COUNT;
+	}
+	// It keeps sides once it hears that the watch does: said once, unasked.
+	if (live && !b.play && settled && !saidPlay) {
+		saidPlay = true;
+		seq++;
+	}
 	// A count for the pitcher before a pick isn't taken here, so isn't heard.
-	if (!(theirs < mine && changes) && (softball || total === null || theirs < mine || settled)) applied = Math.max(applied, relaySeq);
+	if (!(theirs < mine && changes) && (((softball || total === null) && !b.play) || theirs < mine || settled)) applied = Math.max(applied, relaySeq);
 	if (typeof b.tapCount === "boolean" && b.tapCount !== tap) {
 		tap = b.tapCount;
 		try {
@@ -361,7 +370,7 @@ async function poll() {
 		try {
 			if (!id) {
 				// Not linked: ask for a link and its code.
-				const made = await request("send", "POST", "links");
+				const made = await request("POST", "links");
 				if (!made.id) throw new Error("no link"); // a reply lost on the way
 				({ id, token, code } = made);
 				trace(`code ${code}\n`);
@@ -370,7 +379,7 @@ async function poll() {
 				state = STATE.OK; // the relay answered: not "No signal" beside the code
 				onChange();
 			}
-			const data = await request("poll", "GET", `links/${id}/messages?after=${after}&wait=${POLL_WAIT_S}`);
+			const data = await request("GET", `links/${id}/messages?after=${after}&wait=${POLL_WAIT_S}`);
 			if (!id) continue; // unlinked while it waited
 			if (typeof data.latest !== "number") throw new Error("no reply"); // lost on the way
 			setState(STATE.OK); // a poll answered: the relay is there
@@ -380,7 +389,7 @@ async function poll() {
 				save();
 				trace(`code ${code || "claimed"}\n`);
 				onChange();
-				sendLatest(); // just linked: what the watch has counted
+				sendLatest();
 			}
 			if (data.latest < after) {
 				after = lastPost = applied = 0; // the relay restarted: its numbers began again
@@ -474,10 +483,8 @@ export const waiting = () => seq - acked;
  *  rewind=true (Reset game): also zero cursors so the next poll catches up fresh.
  *  rewind=false (Game ended confirmed): keep after/pageEnded so it won't re-prompt. */
 export function discard(rewind = true) {
-	if (retryTimer) {
-		cancel(retryTimer);
-		retryTimer = null;
-	}
+	cancel(retryTimer);
+	retryTimer = null;
 	retryMs = RETRY_FIRST_MS;
 	acked = seq;
 	// A send still waiting for the phone is taken back too.
@@ -499,6 +506,6 @@ export function discard(rewind = true) {
 
 /** The menu's Unlink: here at once, and on the relay when it can be reached. */
 export function forget() {
-	if (linked()) request("send", "DELETE", `links/${id}`).catch(() => {});
+	if (linked()) request("DELETE", `links/${id}`).catch(() => {});
 	unlink();
 }

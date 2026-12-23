@@ -207,19 +207,20 @@ Store assets and launcher icons retain the parent web hex values.
   labels/dividers.
 - **Gauge Track** (`track`, `#aaaaaa`): Unfilled gauge track, hairline row
   divider on Time 2, secondary text on dark surfaces (hold labels on the action
-  bar, prompt sub-lines, draining timer bar, menu position counter), and
-  inactive Round 2 letters when `sOnly` is active.
+  bar, prompt sub-lines, draining timer bar), and inactive Round 2 letters when
+  `sOnly` is active.
 
 ### Backlight Tints (Pebble Time 2)
 
-- **Default White** (`backlight-default`, `#ffffff`): Standard backlight tint
-  during normal play and upon exiting the app.
+- **Default** (`backlight-default`): The coach's own backlight color (white
+  unless they changed it), during normal play and upon exiting the app.
 - **Band Orange** (`backlight-band`, `#ff5500`): Tints the backlight when a
-  pitcher crosses a Little League rest-day band; returns to white once play
-  moves past the warning.
+  pitcher crosses a Little League rest-day band; returns to the default once
+  play moves past the warning.
 - **Limit Red** (`backlight-limit`, `#ff0000`): Tints the backlight when the
   pitcher reaches the daily limit and persists until the count drops below the
-  limit or a new pitcher/game begins.
+  limit or a new pitcher/game begins. Off while we bat, when no one is
+  pitching; back when we take the field.
 
 ### Brand & Store Palette (Shared with Web)
 
@@ -286,8 +287,9 @@ characters `0`–`9` only)\
 - **Status** (`F.status`, Gothic-Bold, 14px): Link status (`Up to date`,
   `No signal`, `Quiet Time`), Round 2 bottom status (`Inn 1 · Up to date`),
   Time 2 action-bar hold captions (`Undo`, `Play`, `Menu`, `Out`, `Bat`,
-  `Start`, `Field`), prompt sub-lines (`Safe? Next pitch`), and menu header
-  counter (`1 / 7`).
+  `Start`, `Field`), and menu header counter (`1 / 7`, in white). Prompt
+  sub-lines (`Safe? Next pitch`) are 18px, and step down to this only if they
+  don't fit.
 
 ### Text Fitting & Graceful Degradation
 
@@ -300,10 +302,13 @@ final fallback):
   the name still collides with the status, the status yields so the name wins;
   problem states (`No signal`, `Sending`, `Connecting`, `Not linked`) always
   stay visible.
-- **Next-event sentence:** Tries `L.fSentence` (28px/24px), steps down to
+- **Next-event sentence:** Tries `F.sentence` (28px/24px), steps down to
   `F.sentenceSmall` (18px), swaps to tighter phrasing (`Finish batter`,
   `Dugout Settings`), and finally wraps whole words onto line 2 rather than
   clipping.
+- **Notices:** Step down from 18px to 14px before truncating. On Round 2 they
+  get a wider box (`layout.wide`), and so does the sentence at bat, when there
+  is no ring.
 - **Waiting line:** Tries combinations from most informative to shortest
   (`of 85 · 3 waiting, last sent 4m ago` → `3 waiting, last sent 4m ago` →
   `3 waiting, 4m ago` → `of 85 · 3 waiting` → `3 waiting`) until one fits.
@@ -343,8 +348,7 @@ loads `shape-round.js`.
      the gauge and bottom rule; prompts and notices slide directly over this
      region.
   6. **Bottom row:** 1px `track` hairline rule above `0-0` + 3 out dots (left)
-     and `Inning N` (right). If vertical space ever tightens, the bottom row
-     yields before the sentence shrinks.
+     and `Inning N` (right).
 
 ### Pebble Time Round 2 (`gabbro`, 260×260 circular)
 
@@ -362,7 +366,7 @@ loads `shape-round.js`.
   6. **Bottom status:** `Inn 1 · Up to date` centered in the arc's 60° bottom
      gap (minimum 130px chord).
 - **Perimeter key glyphs:** `B`, `S`, and `F` sit on the right inner arc at
-  `glyphR = inner - 14` (60°–120°), aligned vertically with the watch's three
+  `GLYPH_R` (96px) from the center (60°–120°), aligned vertically with the watch's three
   right-side buttons. Every horizontal text box between 60° and 120° stops
   short of the glyphs so copy never collides with `B`, `S`, or `F`.
 
@@ -380,8 +384,9 @@ pitcher band set so `gauge()` never recalculates `sin`/`cos` per frame.
 without scrolling or tab-switching; secondary actions live behind long-press
 Down (`Menu`).
 **The Chord-Safe Round Rule.** On circular screens, every text row, prompt box,
-and menu item must calculate its available horizontal chord width—and stop
-short of the right-edge button letters—so nothing clips into the bezel or arc.
+and menu item must fit its horizontal chord—and stop short of the right-edge
+button letters—so nothing clips into the bezel or arc. The screen never changes
+size, so `layout` holds the fitted pixels; menu rows still work theirs out.
 **The Decision Point Rule.** Inherited from the Dugout Relief web app: prompts
 (`Out? Press S`, `Three outs`, `New game?`) appear only at the exact moment a
 decision is needed and vanish immediately afterward; never add standing chrome
@@ -437,7 +442,8 @@ The visual anchor of arm health, paired directly with the 100px count.
 - **States:** Track in `#aaaaaa`; fill in Relief Green (`#005555`) normally,
   Warning Amber (`#aa5500`) near a threshold or mid-batter crossing, and Error
   Red (`#aa0000`) at the limit (animating a 300 ms eased sweep when crossing
-  the daily limit).
+  the daily limit). It stays red, with the count, for as long as they're at
+  the limit: while we bat, and after the game ends on the phone.
 - **Rest-band notches:** Drawn in `#000000` at each Little League baseball rest
   threshold below the daily limit (2px vertical ticks overhanging 3px on
   `emery`; 3px radial ticks on `gabbro`). Omitted in softball or when no limit
@@ -458,7 +464,8 @@ hardware keys.
 - **At bat:** With a batting order, `B` and `F` become up and down arrows
   (`Prev`, `Next` on `emery`). The batter's number is the 100px headline in
   Relief Green, so it isn't read as a count; a batter with no number shows
-  their spot in Neutral Muted, named in the header (`Batter 3`). No gauge,
+  their spot in Neutral Muted, named in the header (`Batter 3`). `Field` sits
+  under `S` on both watches. No gauge,
   `of 85` or balls-strikes-outs row.
 - **Press & hold feedback:** A short press lights the key in Relief Green
   (`#005555`) for 120 ms. Holding a key animates a Relief Green fill rising
@@ -495,13 +502,21 @@ top of the sentence area:
   that drains over 2500 ms; letting it run out, pressing Back, or counting the
   next pitch answers "safe".
 - **`Three outs` / `Press S to bat`:** Triggered on the 3rd out; stays open
-  until Select (switches to batting) or Back ("not yet").
+  until Select (switches to batting) or Back ("not yet"). A third out counted on
+  the phone opens it too.
 - **`New game?` / `Press S to start`:** Triggered from Menu or on launch when
   an in-progress game has sat idle for more than 6 hours.
+- **`New pitcher?` / `Press S to start`** and **`Unlink phone?` / `Press S to
+  unlink`:** Triggered from Menu; neither can be undone. Linked, `New pitcher`
+  opens the list instead.
 - **Notice toast:** Single-line 30px card shown for 2000 ms for confirmations
   and remote changes (`Not counted`, `Nothing to undo`, `Count is 0`,
   `Change on phone`, `New pitcher`, `#7 pitching`, `Back to #12`, `Inning N`,
-  `Count from Dugout`).
+  `Batting`, `In the field`, `Extras on phone`, `Count from Dugout`).
+- **A pitch or batter from the phone:** Quiet. The numbers move, with no buzz
+  and no toast over the sentence, unless it reaches the limit: that buzzes,
+  sweeps, and lights red as it does here. A change of side
+  or inning is felt and said once, and closes an open menu or prompt.
 
 ### Touch Flash Pill
 
@@ -521,6 +536,8 @@ Full-screen Relief Green (`#005555`) list opened by long-pressing Down:
   `#005555` text. `emery` shows a 5-row scrolling window; `gabbro` centers the
   selected item on the widest horizontal chord.
 - **Navigation:** Up/Down move selection, Select runs the item, Back closes.
+  It opens on the first row, or on `New pitcher` while the sentence says
+  `Change pitchers`.
 
 ### Balls-Strikes & Out Dots Row
 
@@ -545,12 +562,13 @@ at the top inside the arc on `gabbro`.
 
 | Event                  | Vibration Pattern (ms)         | Backlight (Time 2) | Notes                                  |
 | ---------------------- | ------------------------------ | ------------------ | -------------------------------------- |
-| Ball                   | `[30]`                         | White              | Optional via `ticks` toggle            |
-| Strike                 | `[30, 90, 30]`                 | White              | Double-tick distinguishes from Ball    |
-| Foul                   | `[60]`                         | White              | Also used for `Out, no pitch`          |
-| In play / Hit by pitch | `[120]`                        | White              | Also confirms remote update from phone |
+| Ball                   | `[30]`                         | Default            | Optional via `ticks` toggle            |
+| Strike                 | `[30, 90, 30]`                 | Default            | Double-tick distinguishes from Ball    |
+| Foul                   | `[60]`                         | Default            | Also used for `Out, no pitch`          |
+| In play / Hit by pitch | `[120]`                        | Default            | Also confirms remote update from phone |
+| At bat: any button     | None                           | Default            | A buzz means a pitch or a warning      |
 | Undo / Take off 1      | `[30, 60, 30, 60, 30]`         | Re-evaluated       | Triple-tick; skipped if nothing to undo |
-| Near band or limit     | `[80, 120, 80]`                | White              | 2 pitches away (baseball) / 1 inn left |
+| Near band or limit     | `[80, 120, 80]`                | Default            | 2 pitches away (baseball) / 1 inn left |
 | Rest band crossed      | `[300, 150, 300]`              | Orange (`#ff5500`) | Cancels any tick in progress           |
 | Daily limit reached    | `[500, 200, 500, 200, 500]`    | Red (`#ff0000`)    | Repeats once after 20 s until button/tap |
 

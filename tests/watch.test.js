@@ -30,6 +30,9 @@ function makeStorage(opts = {}) {
 }
 
 const ls = makeStorage();
+// The link is saved as a list, in this order.
+const LINK = ["seq", "acked", "appCount", "appTime", "id", "token", "code", "after", "lastPost", "applied", "pageInning", "pageSoftball", "pageEnded", "arms", "changes", "names"];
+const savedLink = () => Object.fromEntries(JSON.parse(ls.getItem("link")).map((v, i) => [LINK[i], v]));
 globalThis.localStorage = ls;
 const game = await import("../src/embeddedjs/game.js");
 
@@ -222,16 +225,22 @@ test("game.js: 40-pitch game, walks, Ks, fouls, in-play, 3 outs, Little League r
 	// Reach pitch 20 (batter starts at 20), next pitch 21 crosses 21-pitch band mid-batter
 	while (game.play.count < 19) game.pitch(game.PITCH.IN_PLAY);
 	game.pitch(game.PITCH.BALL); // pitch 20, batterFirst = 20
-	assert.equal(game.bandCrossedMidBatter(), 0);
+	assert.equal(game.bandCrossedMidBatter(), false);
 	game.pitch(game.PITCH.BALL); // pitch 21, still same batter
-	assert.equal(game.bandCrossedMidBatter(), 21);
+	assert.equal(game.bandCrossedMidBatter(), true);
 	assert.equal(game.restDays(game.play.batterFirst), 0);
+
+	assert.equal(game.atLimit(), false);
 
 	// Finish to 40 pitches
 	while (game.play.count < 40) game.pitch(game.PITCH.BALL);
 	assert.equal(game.play.count, 40);
 	assert.equal(game.restDays(40), 2);
 	assert.equal(game.nextBand(40).pitch, 51);
+	game.adoptCount(85);
+	assert.equal(game.atLimit(), true);
+	game.newGame(true);
+	assert.equal(game.atLimit(), false, "no limit, none reached");
 });
 
 test("game.js: batting first keeps inning 1, undo/minusOne, offline newGame clears limits", () => {
@@ -372,6 +381,117 @@ test("pkjs: sayReady keeps retrying past 3 failures and fit() never overflows 2 
 	assert.equal(newest(), undefined);
 });
 
+test("game.js: the at-bat goes to Dugout Relief and comes back, home and away", () => {
+	const B = game.PITCH.BALL, S = game.PITCH.STRIKE;
+	const now = () => [game.atBat(), game.inning()];
+	game.setOrder("");
+	game.newGame(true);
+	assert.deepEqual(now(), ["0/0/0/0/99", 1], "no order: no one it knows");
+	game.setOrder("12,7,,4");
+	game.adoptCount(10);
+	// Home: we field first. Its pitches move ours, and Undo stops there.
+	game.pitch(B);
+	assert.equal(game.adoptPlay("0/1/0/0/0", 1), 0, "our own come back: nothing new");
+	assert.equal(game.undo(), true, "and Undo is kept");
+	assert.equal(game.adoptPlay("0/2/1/0/0", 1), 1);
+	assert.equal(game.undo(), false);
+	game.adoptCount(13);
+	assert.equal(game.adoptPlay("0/2/2/0/0", 1), 1);
+	assert.equal(game.play.batterFirst, 8, "the same batter keeps their first pitch");
+	game.adoptCount(14);
+	assert.equal(game.adoptPlay("0/0/0/1/0", 1), 1);
+	assert.equal(game.play.batterOpen, 0);
+	game.adoptCount(16);
+	assert.equal(game.adoptPlay("0/1/1/1/0", 1), 1);
+	assert.equal(game.play.batterFirst, 15, "another batter came up two pitches ago");
+	// Its sides: we bat, in the same inning; then take the field in the next.
+	assert.equal(game.adoptPlay("1/0/0/0/0", 1), 3);
+	assert.deepEqual(now(), ["1/0/0/0/0", 1]);
+	game.step(1);
+	assert.equal(game.atBat(), "1/0/0/0/1");
+	assert.equal(game.adoptPlay("1/0/0/0/3", 1), 1, "who's up alone");
+	game.takeField();
+	assert.deepEqual(now(), ["0/0/0/0/0", 2], "the next one leads off");
+	assert.equal(game.adoptPlay("0/0/0/0/0", 4), 2, "the inning alone");
+	assert.equal(game.adoptPlay("1/0/0/0/0", 3), 3, "and back");
+	assert.deepEqual(now(), ["1/0/0/0/0", 3]);
+
+	// Away: batting starts the inning.
+	game.newGame(true);
+	game.adoptPlay("1/0/0/0/0", 1, true);
+	assert.deepEqual(now(), ["1/0/0/0/0", 1]);
+	game.takeField();
+	assert.deepEqual(now(), ["0/0/0/0/0", 1], "no one batted: the top still leads off");
+	game.pitch(S);
+	game.endFielding();
+	assert.deepEqual(now(), ["1/0/0/0/0", 2]);
+	assert.equal(game.lastInning(), 1);
+	game.takeField();
+	assert.deepEqual(now(), ["0/0/0/0/1", 2]);
+	assert.equal(game.adoptPlay("1/0/0/0/2", 5, true), 3);
+	assert.equal(game.play.inning, 4, "the last one we fielded");
+	assert.equal(game.adoptPlay("0/0/0/0/3", 5, true), 3);
+	assert.equal(game.play.inning, 5);
+	game.load();
+	game.endFielding();
+	assert.equal(game.inning(), 6, "a restart keeps that we bat first");
+
+	// Batting first after all, chosen here before a pitch.
+	game.newGame(true);
+	game.endFielding();
+	assert.equal(game.inning(), 1);
+	game.takeField();
+	game.pitch(B);
+	game.endFielding();
+	assert.equal(game.inning(), 2);
+
+	// The batter's first pitch, when more than one came at once. A walk, then
+	// two balls: another batter, though neither number went down.
+	const heard = (count, play) => {
+		const added = count - game.play.count;
+		game.adoptCount(count);
+		return game.adoptPlay(play, 1, false, added);
+	};
+	game.newGame(true);
+	heard(20, "0/1/0/0/0");
+	assert.equal(game.play.batterFirst, 20);
+	assert.equal(heard(25, "0/2/0/0/0"), 1);
+	assert.equal(game.play.batterFirst, 24);
+	heard(29, "0/2/0/0/0");
+	assert.equal(game.play.batterFirst, 28, "the same count again, on another batter");
+	// Fouls with two strikes, one at a time: the same batter, and quiet.
+	heard(31, "0/2/2/0/0");
+	assert.equal(heard(32, "0/2/2/0/0"), 1);
+	assert.equal(heard(33, "0/2/2/0/0"), 1);
+	assert.equal(game.play.batterFirst, 28);
+	heard(34, "0/3/2/0/0");
+	heard(33, "0/2/2/0/0");
+	assert.equal(game.play.batterFirst, 28, "a ball undone there keeps it");
+	assert.equal(heard(40, "0/2/2/0/0"), 0, "a typed count is a correction, not a pitch");
+	heard(41, "0/0/0/1/0");
+	const first = game.play.batterFirst;
+	heard(41, "1/1/1/0/0");
+	assert.equal(game.play.batterFirst, first, "a count at our bat isn't our pitcher's");
+
+	// We bat first, said with an at-bat that's no news: kept through a restart.
+	game.newGame(true);
+	game.pitch(B);
+	assert.equal(game.adoptPlay(game.atBat(), 1, true), 0);
+	game.load();
+	game.endFielding();
+	assert.equal(game.inning(), 2);
+
+	// A place past our order is left alone.
+	game.newGame(true);
+	game.setOrder("");
+	assert.equal(game.adoptPlay("0/1/0/0/0", 1), 1);
+	game.pitch(B);
+	assert.equal(game.adoptPlay("0/2/0/0/0", 1), 0, "without an order too, our own is no news");
+	assert.equal(game.undo(), true);
+	game.adoptPlay("1/0/0/0/6", 1);
+	assert.equal(game.play.up, 0);
+});
+
 test("game.js: adoptInning (forward, backward, same-inning) and softball innings adoption", () => {
 	game.newGame(true);
 	game.setPitcher("#12", 85, "21:1,36:2", game.SPORT.BASEBALL);
@@ -486,7 +606,7 @@ test("clock.js: many timers on one system timer, never moved once due", async ()
 		globalThis.__ticks = end;
 	};
 	try {
-		const { ring, cancel } = await import("../src/embeddedjs/clock.js?own");
+		const { ring, cancel, since } = await import("../src/embeddedjs/clock.js?own");
 		const rang = [];
 		ring(100, () => rang.push("b"));
 		ring(20, () => rang.push("a"));
@@ -514,8 +634,10 @@ test("clock.js: many timers on one system timer, never moved once due", async ()
 		globalThis.__ticks = 2 ** 31 - 10;
 		sys.at = globalThis.__ticks + 5;
 		run(6);
+		const before = globalThis.__ticks - 100;
 		ring(40, () => rang.push("past the wrap"));
 		run(60);
+		assert.equal(since(before), 160);
 		assert.equal(rang.at(-1), "past the wrap");
 		assert.equal(made, 1);
 	} finally {
@@ -583,8 +705,9 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 	});
 
 	try {
-		// Seed a claimed link so poll() starts immediately on GET messages.
-		ls.setItem("link", JSON.stringify({ seq: 0, acked: 0, appCount: 0, appTime: 0, id: "L1", token: "T1", code: "", after: 0, lastPost: 0, applied: 0 }));
+		// Seed a claimed link so poll() starts immediately on GET messages: as
+		// 1.3.1 saved it, which an update must still read.
+		ls.setItem("link", JSON.stringify({ seq: 0, acked: 0, appCount: 0, appTime: 0, id: "L1", token: "T1", code: "", after: 0, lastPost: 0, applied: 0, pageInning: 0, pageSoftball: -1, pageEnded: 0, arms: "", changes: "", names: "9=Zed" }));
 		game.newGame(true);
 		const pNo = game.pitcher.number;
 
@@ -625,6 +748,7 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		link.start((n) => {
 			if (n) newsLog.push(n);
 		});
+		assert.equal(link.nameOf("9"), "Zed", "read from 1.3.1's save");
 
 		// 1. Page sends initial baseball state at inning 1, count 10
 		pushFromPage({ live: true, pitcherNo: pNo, inning: 1, total: 10, uniform: "12", limit: 85, bands: "21:1,36:2", sport: "baseball" });
@@ -792,11 +916,11 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		assert.equal(link.nameOf("2", 9), "", "not 12's");
 		assert.equal(link.nameOf("5", 3), "Zoë", "a shared number: by spot");
 		assert.equal(game.pitcher.name, "#12", "picks still go by number");
-		assert.equal(JSON.parse(ls.getItem("link")).names, "12=Hank;7=Sam H.;@3=Zoë", "kept through a restart");
+		assert.equal(savedLink().names, "12=Hank;7=Sam H.;@3=Zoë", "kept through a restart");
 		pushFromPage(onPage());
 		await waitFor(() => !link.nameOf("12"));
 		assert.deepEqual(called(), ["", "", "", "", ""]);
-		assert.equal(JSON.parse(ls.getItem("link")).names, "", "turned off: gone from the watch");
+		assert.equal(savedLink().names, "", "turned off: gone from the watch");
 		pushFromPage(onPage({ names: "@0=Ava;12=Hank" }));
 		await waitFor(() => link.nameOf("", 0) === "Ava");
 		// An older page that doesn't say who can come in: no picking.
@@ -818,7 +942,7 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		assert.equal(link.arms, "7/85/0/21:1,36:2", "not offered again");
 		game.pitch(game.PITCH.BALL);
 		link.changed();
-		const saved = JSON.parse(ls.getItem("link"));
+		const saved = savedLink();
 		assert.equal(saved.changes, `${n + 1}/4/21/2`, "a restart keeps it");
 		assert.equal(saved.arms, link.arms);
 		globalThis.watch.connected.pebblekit = true;
@@ -869,7 +993,7 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		await waitFor(() => game.pitcher.name === "#9");
 		assert.equal(newsLog.at(-1), link.NEWS.PITCHER);
 		assert.equal(game.play.count, 3);
-		assert.equal(JSON.parse(ls.getItem("link")).changes, "");
+		assert.equal(savedLink().changes, "");
 
 		// The same in softball, where the pick has thrown nothing: Dugout Relief's
 		// innings, and nothing left to take back.
@@ -913,10 +1037,10 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		}
 		assert.equal(link.canPick(), false);
 		unpick();
-		assert.equal(JSON.parse(ls.getItem("link")).changes.split(";").length, 5);
+		assert.equal(savedLink().changes.split(";").length, 5);
 		// Unlinking drops them.
 		link.forget();
-		assert.equal(JSON.parse(ls.getItem("link")).changes, "");
+		assert.equal(savedLink().changes, "");
 		globalThis.watch.connected.pebblekit = true;
 
 		// Unlinked with a count on its way and a poll waiting: what comes back is
@@ -948,13 +1072,23 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		lateCount(200, { seq: 300 });
 		await settle();
 		relaySeq = 0;
+		lateCount = null;
+		// A newly linked page hears once, unasked, that the watch keeps sides.
+		const told = async () => {
+			await waitFor(() => lateCount);
+			lateCount(200, { seq: ++relaySeq });
+			lateCount = null;
+			await waitFor(() => link.waiting() === 0 && waitReply);
+		};
 		pushFromPage(onPage({ pitcherNo: m, total: 30 }));
 		await waitFor(() => game.play.count === 30);
+		await told();
 		// Nor does the new link wait for the old one's count to come back.
-		lateCount = null;
 		game.pitch(game.PITCH.BALL);
 		link.changed();
 		await waitFor(() => lateCount && waitReply);
+		const oldLinks = lateCount;
+		lateCount = null;
 		link.forget();
 		waitReply(404, null);
 		waitReply = null;
@@ -962,13 +1096,14 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		relaySeq = 0;
 		pushFromPage(onPage({ pitcherNo: m, total: 40 }));
 		await waitFor(() => game.play.count === 40);
-		lateCount(401, null);
+		await told();
+		oldLinks(401, null);
 		await settle();
-		assert.equal(JSON.parse(ls.getItem("link")).id, "N3");
+		assert.equal(savedLink().id, "N3");
 
 		// The next game is away: it opens at bat, once.
 		pushFromPage({ live: false, pitcherNo: m, ended: true });
-		await waitFor(() => JSON.parse(ls.getItem("link")).pageEnded === 1 && waitReply);
+		await waitFor(() => savedLink().pageEnded === 1 && waitReply);
 		game.resetGame(false);
 		link.discard(false);
 		const away = { batsFirst: true, order: "12,7,,4" };
@@ -982,6 +1117,113 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		assert.equal(game.play.batting, 0, "in the field: it stays there");
 		pushFromPage(onPage({ pitcherNo: m + 1, total: 0, inning: 2, ...away }));
 		await waitFor(() => game.play.batting === 1 && waitReply);
+
+		// A page that sends the at-bat. An older one is told once that we keep it.
+		{
+			const mock = globalThis.__onWatchReq;
+			const posts = [];
+			let page = null; // a post held back
+			globalThis.__onWatchReq = (req, reply) => {
+				if (req.m !== "POST" || req.u.endsWith("/links")) return mock(req, reply);
+				posts.push(JSON.parse(req.b));
+				if (page) page = reply;
+				else reply(200, { seq: ++relaySeq });
+			};
+			const no = m + 2;
+			const sent = () => waitFor(() => link.waiting() === 0 && waitReply);
+			const at = (play, inning, total, more = {}) => pushFromPage(onPage({ pitcherNo: no, total, inning, play, ...more }));
+			lateCount?.(200, { seq: ++relaySeq });
+			await sent();
+			at("0/0/0/0/0", 3, 30, { order: "12,7,,4" });
+			await waitFor(() => game.play.count === 30 && game.inning() === 3 && waitReply);
+			game.pitch(game.PITCH.BALL);
+			link.changed();
+			await sent();
+			assert.deepEqual([posts.at(-1).play, posts.at(-1).inning, posts.at(-1).count], ["0/1/0/0/0", 3, 31]);
+
+			// A pitch there: the batter's count moves with the total, one piece of news.
+			newsLog.length = 0;
+			at("0/1/1/0/0", 3, 32, { order: "12,7,,4" });
+			await waitFor(() => game.play.count === 32 && waitReply);
+			assert.deepEqual([game.play.balls, game.play.strikes], [1, 1]);
+			assert.deepEqual(newsLog, [link.NEWS.BATTER]);
+			// A tap of +1 there leaves the batter's count, as a foul with two
+			// strikes does. A typed count is a correction, and said.
+			at("0/1/1/0/0", 3, 33, { order: "12,7,,4" });
+			await waitFor(() => game.play.count === 33 && waitReply);
+			assert.deepEqual(newsLog, [link.NEWS.BATTER, link.NEWS.BATTER]);
+			at("0/1/1/0/0", 3, 38, { order: "12,7,,4" });
+			await waitFor(() => game.play.count === 38 && waitReply);
+			assert.equal(newsLog.at(-1), link.NEWS.COUNT);
+			at("0/1/1/0/0", 3, 33, { order: "12,7,,4" });
+			await waitFor(() => game.play.count === 33 && waitReply);
+
+			// Its switch of sides reaches us with a pitch of ours on the way: set
+			// aside, not heard, and no pitch lost. Said again, it's taken.
+			page = true;
+			game.pitch(game.PITCH.FOUL);
+			link.changed();
+			await waitFor(() => page !== true);
+			const heardBefore = posts.at(-1).heard;
+			at("1/0/0/0/0", 3, 33, { order: "12,7,,4" });
+			await waitFor(() => waitReply);
+			assert.equal(game.play.batting, 0);
+			const held = page;
+			page = null;
+			held(200, { seq: ++relaySeq });
+			await sent();
+			game.pitch(game.PITCH.BALL);
+			link.changed();
+			await sent();
+			assert.deepEqual([posts.at(-1).heard, posts.at(-1).count], [heardBefore, 35]);
+			at("1/0/0/0/0", 3, 35, { order: "12,7,,4" });
+			await waitFor(() => game.play.batting === 1 && waitReply);
+			assert.equal(newsLog.at(-1), link.NEWS.SIDE);
+			assert.equal(game.play.count, 35);
+
+			// Who's up is sent. So is the next inning, which it may not have: it says
+			// where it stayed.
+			game.step(1);
+			link.changed();
+			await sent();
+			assert.equal(posts.at(-1).play, "1/0/0/0/1");
+			game.takeField();
+			link.changed();
+			await sent();
+			assert.deepEqual([posts.at(-1).play, posts.at(-1).inning], ["0/0/0/0/2", 4]);
+			at("1/0/0/0/1", 3, 35, { order: "12,7,,4" });
+			await waitFor(() => game.play.batting === 1 && waitReply);
+			assert.equal(newsLog.at(-1), link.NEWS.EXTRA);
+			assert.equal(game.atBat(), "1/0/0/0/1");
+			// Taken, then taken back there: only a change of sides.
+			game.takeField();
+			link.changed();
+			await sent();
+			at("0/0/0/0/2", 4, 35, { order: "12,7,,4" });
+			await waitFor(() => savedLink().pageInning === 4 && waitReply);
+			at("1/0/0/0/1", 3, 35, { order: "12,7,,4" });
+			await waitFor(() => game.play.batting === 1 && waitReply);
+			assert.equal(newsLog.at(-1), link.NEWS.SIDE);
+
+			// Softball: an inning begun there with an out in it is the one we're in.
+			const soft = (inning, total) => pushFromPage(onPage({ pitcherNo: no + 1, sport: "softball", bands: "", total, inning, play: "0/0/0/1/0" }));
+			await sent();
+			soft(1, 1);
+			await waitFor(() => game.pitcher.number === no + 1 && waitReply);
+			await sent();
+			soft(2, 4 / 3);
+			await waitFor(() => game.play.inning === 2 && waitReply);
+			assert.deepEqual([game.play.inningsPitched, game.play.pitchedThisInning], [2, 1]);
+			game.pitch(game.PITCH.BALL);
+			assert.equal(game.play.inningsPitched, 2, "the same inning, once");
+			// Its next inning with the same total.
+			link.changed();
+			await sent();
+			soft(3, 4 / 3);
+			await waitFor(() => game.play.inning === 3 && waitReply);
+			assert.equal(game.play.inningsPitched, 2);
+			globalThis.__onWatchReq = mock;
+		}
 		link.forget();
 		assert.equal(game.batters.length, 0, "unlinked: no order");
 

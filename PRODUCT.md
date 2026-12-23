@@ -69,7 +69,7 @@ owner turns on short ones.
   counts at once, with or without signal, and Dugout Relief makes the same
   change when it's next open. Anyone else comes in on the phone. It also sends
   the batting order, by uniform number, and whether the team bats first. Who's
-  up is the watch's own: it's never sent back.
+  up goes both ways.
 - **Privacy on the link:** No rosters or accounts cross the watch relay, and no
   child names unless the team's owner turns on short ones in Dugout Relief
   (`Hank`, `Sam H.`; never a full last name). Otherwise only anonymous game-day state passes: uniform number (such as `#12`),
@@ -88,6 +88,10 @@ owner turns on short ones.
   number (`Batter 3` with no number), who's on deck and in the hole. Up and
   Down go back and on through the order. `Take the field` moves on by one, so
   the next batter leads off. An away game opens here.
+- **One at-bat (linked):** Balls, strikes, outs, our side, the inning, and who's
+  up are the same on the phone and the watch; either can change them. Dugout
+  Relief wins a clash, but no pitch counted here is lost to one. An extra
+  inning starts on the phone.
 - **Buttons-first controls (optional touch):**
   - Short press: Up = Ball (`B`), Select = Strike (`S`, or confirm active prompt
     / `Take the field` while batting), Down = Foul (`F`), Back = answer "not
@@ -98,9 +102,9 @@ owner turns on short ones.
     toggle; disabled while batting or in Menu): tap aligned with `B`, `S`, or
     `F` counts that pitch; horizontal swipe across glass records `In play`.
 - **Menu actions:** `We're batting` / `Take the field`, `Hit by pitch`,
-  `Out, no pitch`, `Take off 1 pitch`, `New pitcher` (linked, a list
+  `Out, no pitch`, `Take off 1 pitch` (baseball), `New pitcher` (linked, a list
   of who can come in; `Change pitcher on phone` until Dugout Relief has sent
-  one), `New game` or `Reset game`, and `Unlink phone` (linked). Undo right
+  one), `New game` or `Reset game`, and `Unlink phone` (linked). What can't be undone asks first. Undo right
   after a pick brings the last pitcher back.
 - **Rules & game tracking:** Baseball pitch counts with Little League
   finish-the-batter rest threshold (`Finish the batter / Still X rest day(s)`),
@@ -111,7 +115,7 @@ owner turns on short ones.
   toggled off in Dugout Relief), escalating haptics at 2 pitches from a band or
   limit (1 inning left in softball), rest-band crossing, and daily limit
   (repeating once after 20 s until acknowledged); RGB backlight tint on Pebble
-  Time 2 (orange at band crossing, red at daily limit, white otherwise);
+  Time 2 (orange at band crossing, red at daily limit while we field, the coach's own color otherwise);
   backlight stays on during active play and releases after 15 minutes idle;
   launcher App Glance displays live count (`#12: 18 of 85` or
   `No game under way`).

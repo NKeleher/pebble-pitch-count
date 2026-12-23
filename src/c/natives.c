@@ -4,10 +4,11 @@
 // Only numbers cross: string and buffer arguments crash the generated FFI glue
 // on SDK 4.44, so text comes over a byte at a time.
 
-// The backlight's tint (Pebble Time 2's colour LED), as 0xRRGGBB. Reset to the
-// user's own colour when the app closes.
+// The backlight's tint (Pebble Time 2's colour LED), as 0xRRGGBB; 0 is the
+// user's own colour, which it also goes back to when the app closes.
 void light_color(uint32_t rgb) {
-    light_set_color_rgb888(rgb);
+    if (rgb) light_set_color_rgb888(rgb);
+    else light_set_system_color();
 }
 
 int32_t quiet_time(void) {

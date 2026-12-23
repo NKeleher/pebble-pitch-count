@@ -9,9 +9,10 @@ baseball and softball coaches, built for **Pebble Time 2 (`emery`)** and
 it with the [Dugout Relief](https://dugoutrelief.com) web app using an 8-digit
 code—no account required—or use it standalone offline in the dugout.
 
-| Pebble Time 2 | Finish the batter | Pebble Time Round 2 | Softball innings |
+| To the limit, and a new pitcher | Finish the batter | At bat | Softball innings |
 | :---: | :---: | :---: | :---: |
-| ![Pebble Time 2 count](screenshots/emery_1-count.png) | ![Pebble Time 2 finish batter](screenshots/emery_2-finish-batter.png) | ![Pebble Time Round 2 count](screenshots/gabbro_1-count.png) | ![Pebble Time Round 2 softball](screenshots/gabbro_5-softball.png) |
+| ![Pebble Time 2: three pitches to the limit, a new pitcher, three outs, then our batters](screenshots/emery_1-game.gif) | ![Pebble Time 2: finish the batter](screenshots/emery_3-finish-batter.png) | ![Pebble Time 2: who's at bat, on deck and in the hole](screenshots/emery_4-at-bat.png) | ![Pebble Time 2: softball innings](screenshots/emery_5-softball.png) |
+| ![Pebble Time Round 2: the same half inning](screenshots/gabbro_1-game.gif) | ![Pebble Time Round 2: finish the batter](screenshots/gabbro_3-finish-batter.png) | ![Pebble Time Round 2: who's at bat, on deck and in the hole](screenshots/gabbro_4-at-bat.png) | ![Pebble Time Round 2: softball innings](screenshots/gabbro_5-softball.png) |
 
 ## What it does
 
@@ -51,9 +52,11 @@ are enabled (and not batting or in the menu), tapping level with `B`, `S`, or
 
 While your team bats and the watch is linked, it shows who's up, on deck and in
 the hole. Down is the next batter, Up the one before, and Select takes the field.
+The batter's count, outs, inning and who's up stay the same on your phone and
+the watch, whichever one you use. Extra innings start on the phone.
 
 **Menu actions:** `We're batting` / `Take the field`, `Hit by pitch`,
-`Out, no pitch`, `Take off 1 pitch`, `New pitcher`, `New game` or
+`Out, no pitch`, `Take off 1 pitch` (baseball), `New pitcher`, `New game` or
 `Reset game`, and `Unlink phone` (when linked).
 
 ## Linking with Dugout Relief

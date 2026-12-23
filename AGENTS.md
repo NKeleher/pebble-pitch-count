@@ -31,8 +31,8 @@ circular).
 | `src/embeddedjs/clock.js` | Every timer in the app (`ring`, `cancel`), on one system timer. |
 | `src/embeddedjs/haptics.js` | Vibration patterns (`pebble/vibes`) and 20 s daily-limit repeat timer. |
 | `src/embeddedjs/ink.js` | Poco `render`, 64-color tokens `C`, fonts `F`, `width()`, and `text()` truncation helper. |
-| `src/embeddedjs/shape-rect.js` | `emery` rectangular layout, horizontal notched gauge, and 34px right Action Bar. |
-| `src/embeddedjs/shape-round.js` | `gabbro` circular layout, 300° outer arc gauge with cached radial notches, chord-fitted stack, and perimeter `B`/`S`/`F` glyphs. |
+| `src/embeddedjs/shape-rect.js` | `emery` positions in pixels (`layout`), horizontal notched gauge, and 34px right Action Bar. |
+| `src/embeddedjs/shape-round.js` | `gabbro` positions in pixels (`layout`), 300° outer arc gauge with cached radial notches, and perimeter `B`/`S`/`F` glyphs. |
 | `src/embeddedjs/manifest.json` | Maps platform module `"shape"` (`shape-rect` vs. `shape-round`), compiles `BigShoulders-100` bitmap digits, declares C FFI functions. |
 | `src/c/mdbl.c` | C `main()` launching the Moddable machine with `fxBuildFFI`. |
 | `src/c/natives.c` | Minimal C FFI exposed as `Natives.*` (`light_color`, `quiet_time`, `touch_enabled`, `glance_put`, `glance_show`). |
@@ -53,7 +53,10 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
 - **Minified build:** `npm run build` writes shortened copies of the modules to
   `src/embeddedjs/min/` (`scripts/minify.mjs`), which the manifest builds from,
   then runs `pebble build`. Names are loaded into RAM too, so this saves about
-  11 KB on Pebble Time 2. Commit them with the source: CloudPebble builds
+  15 KB on Pebble Time 2. It also turns exported tables of numbers
+  (`game.PITCH`) into plain numbers, and gives the property names in its `OWN`
+  list one letter each. Add a new property of ours there; never one that is
+  sent, saved, looked up by a string, or known to the engine. Commit them with the source: CloudPebble builds
   from `main` and runs no scripts. CI fails if they're out of date. Don't
   bundle the modules into one: it overflows the engine's stack.
 - **Flash `localStorage` (8 KB file):** `game.js` packs game state and up to 12
@@ -62,6 +65,8 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
   (drops `undoStack` before retrying so the live count is never lost), skip
   flash writes when pitcher metadata is unchanged, and never write during
   `load()`.
+- **Saved link (`link.js`):** key `"link"` is a list, read by position. Only add
+  to the end: older versions' saves are read the same way.
 - **Timers (`clock.js`):** Never call `setTimeout`, `clearTimeout` or
   `setInterval`. On SDK 4.44 they leave system timers behind, and at 32 the
   system closes the app mid-game. Use `ring(ms, fn)` and `cancel(timer)`.
@@ -80,11 +85,16 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
     `heard`, `pitcherNo`, `pageInning`, `pageSoftball`): offline watch pitches
     must never be overwritten by stale page snapshots, unchanged inning echoes
     must not snap local inning advances back, and higher `pitcherNo` always wins.
+  - Take the page's `play` and `inning` only once it has everything of ours
+    (`settled`), and otherwise leave `applied` alone: the page then says them
+    again. `game.inning()` is the page's number; `play.inning` is the last inning
+    we fielded, one behind it while an away team bats.
   - Never commit a `localhost` relay override in `src/embeddedjs/link.js`;
-    `RELAY` must stay `{ host: "dugoutrelief.com", secure: true }`.
+    `BASE` must stay `https://dugoutrelief.com/api/v1/watch/`.
 - **Privacy:** The watch link carries uniform numbers (`#12`), counts,
   `batterFirst`, pitching changes, inning, sport, limits, rest bands, who can
-  come in (`arms`), and who bats (`order`, `batsFirst`). Child names only in
+  come in (`arms`), who bats (`order`, `batsFirst`), and the at-bat (`play`:
+  side, balls, strikes, outs, who's up). Child names only in
   `names`, which Dugout Relief sends only once the team's owner agrees: short
   ones, shown on screen (`link.nameOf`), never sent back, never in the
   launcher's line, and dropped when a message comes without them.
