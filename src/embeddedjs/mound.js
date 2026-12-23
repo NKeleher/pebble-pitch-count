@@ -343,7 +343,7 @@ function drawMenu() {
 	}
 	const first = Math.max(0, Math.min(menu.at - 2, menu.items.length - 5));
 	for (let i = 0; i < menu.items.length; i++) {
-		const label = menu.items[i][0];
+		const label = menu.items[i][2] ? armLabel(menu.items[i][2]) : menu.items[i][0];
 		const y = L.round ? ((H - rowH) >> 1) + (i - menu.at) * rowH : headH + 6 + (i - first) * rowH;
 		if (y < headH || y + rowH > H - (L.round ? 14 : 4)) continue;
 		const inset = shape.menuInset ? shape.menuInset(y, rowH) : 10, w = W - inset * 2;
@@ -514,15 +514,18 @@ function show(title, items) {
 	redraw();
 }
 
-// Who can come in, best first, with what each has left.
+// One who can come in, with what they have left. Worked out as it's drawn:
+// names may be turned off while the list is open.
+function armLabel(arm) {
+	const a = arm.split("/"), no = a[0], limit = a[1], count = a[2];
+	const left = game.pitcher.sport === SPORT.SOFTBALL ? plural(limit - count, "inning", "innings") : `${limit - count} left`;
+	const who = link.nameOf(no) || `#${no}`;
+	return +limit ? `${who} · ${left}` : who;
+}
+
+// Who can come in, best first.
 function openPicker() {
-	const softball = game.pitcher.sport === SPORT.SOFTBALL;
-	const items = link.arms.split(";").map((arm) => {
-		const a = arm.split("/"), no = a[0], limit = a[1], count = a[2];
-		const left = softball ? plural(limit - count, "inning", "innings") : `${limit - count} left`;
-		const who = link.nameOf(no) || `#${no}`;
-		return [+limit ? `${who} · ${left}` : who, ACT.PICK, arm];
-	});
+	const items = link.arms.split(";").map((arm) => ["", ACT.PICK, arm]);
 	items.push(["Others on phone", ACT.PHONE]);
 	show("New pitcher", items);
 }

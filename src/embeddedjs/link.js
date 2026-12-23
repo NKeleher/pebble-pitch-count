@@ -452,7 +452,8 @@ function unnamePitcher() {
 
 /** The short name for number `no`, or else for that spot; "" without one. */
 export function nameOf(no, spot) {
-	for (const key of [no, `@${spot}`]) {
+	for (let i = 0; i < 2; i++) {
+		const key = i ? `@${spot}` : no;
 		const at = key ? `;${names}`.indexOf(`;${key}=`) : -1;
 		if (at >= 0) return names.slice(at + key.length + 1).split(";")[0];
 	}
