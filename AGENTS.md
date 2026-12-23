@@ -78,7 +78,8 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
     Pebble Time 2 after the first message.
   - Keep AppMessage buffers bounded (`input: 2048`, `output: 1024`) and trim
     multi-message poll responses under `ROOM` (`1100` bytes) in `src/pkjs/index.js`
-    so replies never overflow the watch's 2 KB inbox.
+    so replies never overflow the watch's 2 KB inbox. The whole reply is also
+    held under `REPLY_MAX` (`1900`) in UTF-8 bytes: names have accents.
   - Preserve the `READY` (`15025`) startup handshake so the phone answers before
     the watch writes.
   - Preserve sequence reconciliation (`seq`, `acked`, `lastPost`, `applied`,

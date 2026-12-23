@@ -265,6 +265,17 @@ test("game.js: batting first keeps inning 1, undo/minusOne, offline newGame clea
 	assert.equal(game.pitcher.sport, game.SPORT.BASEBALL);
 });
 
+test("game.js: a new game's first pitcher is no new pitcher, unless Dugout Relief must hear of it", () => {
+	game.newGame(true);
+	game.newPitcher();
+	assert.equal(game.pitcher.number, 1);
+	game.newGame(true);
+	assert.equal(game.pitcher.number, 0);
+	game.newPitcher();
+	game.newGame(false);
+	assert.equal(game.pitcher.number, 2);
+});
+
 test("game.js: adoptCount and adoptPitcher clamp negative/float values; load() writes nothing and quota fallback preserves count", () => {
 	game.newGame(true);
 	game.setPitcher("#12", 85, "21:1,36:2", game.SPORT.BASEBALL);
@@ -379,6 +390,28 @@ test("pkjs: sayReady keeps retrying past 3 failures and fit() never overflows 2 
 	assert.deepEqual(newest({ live: false, ended: true }, { live: true, total: 0 }), { live: true, total: 0 });
 	assert.deepEqual(newest({ live: false }), { live: false });
 	assert.equal(newest(), undefined);
+
+	// The phone gives up just before the watch does: 35 s for a poll, 10 s else.
+	for (const [m, watchMs] of [["GET", 35000], ["POST", 10000], ["DELETE", 10000]]) {
+		listeners.appmessage({ payload: { req: JSON.stringify({ n: 4, m, u: "https://dugoutrelief.com/api/v1/watch/x" }) } });
+		assert.ok(FakeXHR.last.timeout < watchMs && FakeXHR.last.timeout >= watchMs - 2000, `${m}: ${FakeXHR.last.timeout}`);
+	}
+
+	// Bytes, not characters: accents and escaped quotes count for more.
+	const reply = (text) => {
+		listeners.appmessage({ payload: { req: JSON.stringify({ n: 5, m: "GET", u: "https://dugoutrelief.com/api/v1/watch/x" }) } });
+		FakeXHR.last.status = 200;
+		FakeXHR.last.responseText = text;
+		FakeXHR.last.onload();
+		const raw = sent.at(-1).res;
+		assert.ok(Buffer.byteLength(raw, "utf8") <= 1900, `${Buffer.byteLength(raw, "utf8")} bytes`);
+		return JSON.parse(raw).b;
+	};
+	const some = JSON.stringify({ names: "12=Zoë;7=José" });
+	assert.equal(reply(some), some);
+	assert.equal(reply(JSON.stringify({ names: "é".repeat(1000) })), "", "under 1100 characters, over 1900 bytes");
+	assert.equal(reply(JSON.stringify(Array(270).fill("é"))), "", "accents and quotes");
+	assert.equal(reply("x".repeat(1101)), "");
 });
 
 test("game.js: the at-bat goes to Dugout Relief and comes back, home and away", () => {
@@ -1235,5 +1268,100 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		for (const t of trackedTimers) clearTimeout(t);
 		trackedTimers.clear();
 		hooks.deregister();
+	}
+});
+
+test("link.js: a failing poll waits longer each time, until the phone or the relay is back", async () => {
+	// The clock is ours: each wait is listed, and ends when we say.
+	let rings = [];
+	globalThis.__ring = (ms, fn) => {
+		const t = { ms, fn };
+		rings.push(t);
+		return t;
+	};
+	globalThis.__cancel = (t) => {
+		rings = rings.filter((r) => r !== t);
+	};
+	let hooks = null, connected = null, status = 0;
+	globalThis.trace = () => {};
+	globalThis.watch = {
+		connected: { pebblekit: true },
+		addEventListener(_name, fn) {
+			connected = fn;
+		},
+	};
+	const asked = [];
+	globalThis.__mockPebbleMessage = class {
+		constructor(opts) {
+			hooks = opts;
+			queueMicrotask(() => opts.onWritable());
+		}
+		write(map) {
+			const req = JSON.parse(map.get("req"));
+			asked.push(req.m);
+			queueMicrotask(() => {
+				hooks.onWritable();
+				const s = req.m === "POST" ? 200 : status;
+				hooks.onReadable.call({ read: () => new Map([["res", JSON.stringify({ n: req.n, s, b: s === 200 ? '{"seq":1}' : "" })]]) });
+			});
+		}
+	};
+	const js = (code) => `data:text/javascript,${encodeURIComponent(code)}//backoff`;
+	const map = {
+		clock: js("export const ring = (ms, fn) => globalThis.__ring(ms, fn); export const cancel = (t) => globalThis.__cancel(t);"),
+		game: new URL("../src/embeddedjs/game.js", import.meta.url).href,
+		haptics: js("export const setTicks = () => {};"),
+		"pebble/message": js("export default globalThis.__mockPebbleMessage;"),
+	};
+	const resolver = registerHooks({
+		resolve: (specifier, context, next) => (specifier in map ? { url: map[specifier], shortCircuit: true } : next(specifier, context)),
+	});
+	const settle = () => new Promise((r) => setTimeout(r, 5));
+	// The poll's wait, the last timer set once all is quiet; and end it.
+	const wait = async () => {
+		await settle();
+		return rings.at(-1).ms;
+	};
+	const pass = () => rings.pop().fn();
+	try {
+		ls.setItem("link", JSON.stringify([0, 0, 0, 0, "L1", "T1", "", 0, 0, 0, 0, -1, 0, "", "", ""]));
+		const link = await import("../src/embeddedjs/link.js?backoff");
+		link.start(() => {});
+		const waits = [];
+		for (let i = 0; i < 6; i++) {
+			waits.push(await wait());
+			pass();
+		}
+		assert.deepEqual(waits, [3000, 6000, 12000, 24000, 30000, 30000], "no signal");
+		assert.equal(await wait(), 30000);
+
+		// The phone is gone, then back: asked again at once, from 3 s.
+		globalThis.watch.connected.pebblekit = false;
+		pass();
+		assert.equal(await wait(), 30000);
+		const before = asked.length;
+		connected();
+		assert.equal(await wait(), 30000, "still gone");
+		assert.equal(asked.length, before);
+		globalThis.watch.connected.pebblekit = true;
+		connected();
+		assert.equal(await wait(), 3000);
+		assert.equal(asked.length, before + 1);
+		pass();
+		assert.equal(await wait(), 6000);
+
+		// So does a count that gets through.
+		link.changed();
+		assert.equal(await wait(), 3000);
+		assert.deepEqual(asked.slice(-2), ["POST", "GET"]);
+
+		// Too many tries: the phone coming back doesn't cut that short.
+		status = 429;
+		pass();
+		assert.equal(await wait(), 60000);
+		connected();
+		assert.equal(await wait(), 60000);
+	} finally {
+		resolver.deregister();
 	}
 });

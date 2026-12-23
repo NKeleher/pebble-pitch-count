@@ -49,6 +49,22 @@ your league rules. <!-- description:end -->
 
 ## Release Notes
 
+### `1.4.1`
+
+Easier on the battery, and easier to read.
+
+- Uses less battery when there's no signal or no phone nearby.
+- Pitches counted on your phone no longer keep the watch's light on. The limit,
+  a third out, and changes of inning, side, or pitcher still turn it on.
+- Touch is fully off when it's off in Pebble Settings.
+- Holding Up or Down does nothing while the watch waits for an answer, so a
+  question can't be skipped by accident. Out? still allows both. To undo a third
+  out, press Back, then hold Up.
+- Fixed: with no phone linked, the first pitcher of a new game was called "New
+  pitcher".
+- More room above the count on Pebble Time 2, and a clearer limit bar on both
+  watches.
+
 ### `1.4.0`
 
 Your phone and your watch now keep the same at-bat. Balls, strikes, outs, the

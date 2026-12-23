@@ -149,9 +149,10 @@ dithering.
 
 **Pebble Time 2 backlight tints (`src/embeddedjs/mound.js`):**
 On Pebble Time 2's color backlight, warnings extend off the e-paper into the
-light itself: white (`0xFFFFFF`) in normal play, orange (`0xFF5500`) when a
-pitcher crosses a rest band, and red (`0xFF0000`) at the daily limit—resetting
-to white once the warning passes or the app exits.
+light itself: the coach's own backlight color in normal play, orange
+(`0xFF5500`) when a pitcher crosses a rest band, and red (`0xFF0000`) at the
+daily limit—going back to the coach's color once the warning passes or the app
+exits.
 
 Rules: status is never color alone; every color state pairs with explicit words,
 gauge position, and distinct haptics. Infield Dirt (`#D4A574`) stays on the

@@ -33,6 +33,7 @@ export const NEWS = { NONE: 0, BATTER: 1, INNING: 2, SIDE: 3, COUNT: 4, EXTRA: 5
 
 const RETRY_FIRST_MS = 1000;
 const RETRY_MAX_MS = 30000;
+const POLL_FIRST_MS = 3000; // a poll that failed waits this long, then twice as long each time
 const POLL_WAIT_S = 25;
 
 let seq = 0;
@@ -41,6 +42,8 @@ export let state = STATE.WAITING;
 let inFlight = 0; // the send on its way: its request number
 let retryMs = RETRY_FIRST_MS;
 let retryTimer = null;
+let pollMs = POLL_FIRST_MS;
+let endRest; // ends the poll's wait early
 export let appCount = 0; // the count Dugout Relief last confirmed...
 export let appTime = 0; // ...and when (ms); 0 nothing yet
 let after = 0; // the relay's last message number seen
@@ -251,6 +254,7 @@ async function sendLatest() {
 			confirmed(sent.count);
 		}
 		retryMs = RETRY_FIRST_MS;
+		rouse();
 		state = STATE.OK;
 		onChange();
 		sendLatest(); // anything newer that came while this was on its way
@@ -364,7 +368,7 @@ async function poll() {
 	for (;;) {
 		if (!watch.connected.pebblekit) {
 			setState(STATE.OFFLINE);
-			await sleep(3000);
+			await rest();
 			continue;
 		}
 		try {
@@ -383,6 +387,7 @@ async function poll() {
 			if (!id) continue; // unlinked while it waited
 			if (typeof data.latest !== "number") throw new Error("no reply"); // lost on the way
 			setState(STATE.OK); // a poll answered: the relay is there
+			pollMs = POLL_FIRST_MS;
 			const shown = code;
 			code = data.paired ? "" : data.code || "";
 			if (code !== shown) {
@@ -415,7 +420,7 @@ async function poll() {
 				continue;
 			}
 			setState(STATE.OFFLINE);
-			await sleep(e.message === "http 429" ? 60000 : 3000); // too many tries: a minute
+			await (e.message === "http 429" ? sleep(60000) : rest()); // too many tries: a minute
 		}
 	}
 }
@@ -424,11 +429,31 @@ function sleep(ms) {
 	return new Promise((resolve) => ring(ms, resolve));
 }
 
+// The poll's wait with no phone or no signal: longer each time, so a game with
+// neither doesn't wake the watch every 3 s. Still a timer, in case "connected"
+// is missed.
+function rest() {
+	return new Promise((resolve) => {
+		endRest = resolve; // the timer left behind then does nothing
+		ring(pollMs, resolve);
+		pollMs = Math.min(pollMs * 2, RETRY_MAX_MS);
+	});
+}
+
+// The phone or the relay is back: poll now.
+function rouse() {
+	pollMs = POLL_FIRST_MS;
+	endRest?.();
+}
+
 export function start(changed) {
 	onChange = changed;
 	load();
 	watch.addEventListener("connected", () => {
-		if (watch.connected.pebblekit) sendLatest();
+		if (!watch.connected.pebblekit) return;
+		retryMs = RETRY_FIRST_MS;
+		rouse();
+		sendLatest();
 	});
 	poll();
 	sendLatest();

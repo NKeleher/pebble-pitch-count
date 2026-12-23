@@ -4,14 +4,15 @@
 import * as game from "game";
 import { arrow, C, F, render, text, width } from "ink";
 
+const H = 228;
 const BAR_W = 34; // the system ActionBarLayer's width on Pebble Time 2
 
 // The screen is always 200 x 228: where everything goes, in pixels.
 export const layout = {
-	contentW: 166,
+	contentW: 200 - BAR_W,
 	name: { x: 6, y: -3, w: 81 },
 	status: { x: 89, y: 6, w: 71 }, // as wide as its longest word, "Connecting"
-	count: { x: 0, y: 7, w: 166 },
+	count: { x: 0, y: 9, w: 166 },
 	of: { x: 0, y: 104, w: 166 },
 	bar: { x: 8, y: 127, w: 150, h: 8 }, // the band notches stand 3 px above it
 	sentence: { x: 3, y: 139, w: 160, h: 60 },
@@ -23,7 +24,9 @@ export const layout = {
 // `sweep`: how much of the fill to draw (0 to 1, the limit's red sweep).
 export function gauge(color, sweep) {
 	const pr = game.pitcher, r = layout.bar;
-	render.fillRectangle(C.track, r.x, r.y, r.w, r.h);
+	// Outlined: the track alone is too pale to see where it ends in the sun.
+	render.fillRectangle(C.muted, r.x, r.y, r.w, r.h);
+	render.fillRectangle(C.track, r.x + 1, r.y + 1, r.w - 2, r.h - 2);
 	if (!pr.limit) return;
 	const fill = Math.floor((r.w * Math.min(game.headline(), pr.limit) * sweep) / pr.limit);
 	if (fill > 0) render.fillRectangle(color, r.x, r.y, fill, r.h);
@@ -34,7 +37,7 @@ export function gauge(color, sweep) {
 }
 
 // Where button letter z (0 B, 1 S, 2 F) sits: the action bar's thirds.
-export const letterAt = (z) => ({ x: layout.contentW + (BAR_W >> 1), y: (render.height >> 1) + Math.floor(((z - 1) * render.height * 25) / 100) });
+export const letterAt = (z) => ({ x: layout.contentW + (BAR_W >> 1), y: (H >> 1) + Math.floor(((z - 1) * H * 25) / 100) });
 
 // Each key: its letter, and under it what holding it does, or for S, `sNow`:
 // what a press does during a prompt, in white. Key `lit` fills Relief Green
@@ -42,8 +45,8 @@ export const letterAt = (z) => ({ x: layout.contentW + (BAR_W >> 1), y: (render.
 // (1), or arrows through the batting order (2).
 const HOLD = ["Undo", "Play", "Menu"], STEP = ["Prev", , "Next"];
 export function buttons(lit, fill, sNow, sOnly) {
-	render.fillRectangle(C.ink, layout.contentW, 0, BAR_W, render.height);
-	const keyH = Math.floor((render.height * 25) / 100) - 6;
+	render.fillRectangle(C.ink, layout.contentW, 0, BAR_W, H);
+	const keyH = Math.floor((H * 25) / 100) - 6;
 	const y0 = letterAt(0).y, y1 = letterAt(1).y, y2 = letterAt(2).y;
 	// Subtle dividers separate the three physical button pairs.
 	render.fillRectangle(C.muted, layout.contentW + 7, (y0 + y1) >> 1, BAR_W - 14, 1);
@@ -66,7 +69,7 @@ export function buttons(lit, fill, sNow, sOnly) {
 export const menuInset = () => 10;
 
 export function drawButtons(lit, fill, sNow, sOnly) {
-	render.begin(layout.contentW, 0, BAR_W, render.height);
+	render.begin(layout.contentW, 0, BAR_W, H);
 	buttons(lit, fill, sNow, sOnly);
 	render.end();
 	return true;

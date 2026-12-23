@@ -22,7 +22,7 @@ export const since = (at) => -until(at);
 
 function arm() {
 	let ms = HOUR;
-	for (const t of list) ms = Math.min(ms, until(t.at));
+	for (let i = 0; i < list.length; i++) ms = Math.min(ms, until(list[i].at));
 	ms = Math.max(ms, 5);
 	timerAt = Time.ticks + ms;
 	if (timer) Timer.schedule(timer, ms, HOUR);
@@ -33,7 +33,7 @@ function fire() {
 	busy = true;
 	const due = list.filter((t) => until(t.at) <= 0);
 	list = list.filter((t) => !due.includes(t));
-	for (const t of due) t.fn?.();
+	for (let i = 0; i < due.length; i++) due[i].fn?.();
 	busy = false;
 	arm();
 }

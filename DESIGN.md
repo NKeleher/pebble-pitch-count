@@ -11,7 +11,7 @@ colors:
   error: "#aa0000"
   muted: "#555555"
   track: "#aaaaaa"
-  backlight-default: "#ffffff"
+  backlight-default: "#ffffff" # stands for the coach's own backlight color, which the app restores
   backlight-band: "#ff5500"
   backlight-limit: "#ff0000"
   brand-blue: "#1b4965"
@@ -201,14 +201,19 @@ Store assets and launcher icons retain the parent web hex values.
 
 ### Neutrals
 
-- **Muted Slate** (`muted`, `#555555`): Link status (`Up to date`, `Sending`,
+- **Muted Slate** (`muted`, `#555555`): The gauge track's outline (`emery`) and
+  end caps (`gabbro`), link status (`Up to date`, `Sending`,
   `Connecting`, `Not linked`, `Quiet Time`), `of 85` denominator, dimmed count
   while batting, Round 2 resting `B`/`S`/`F` letters, and inactive action-bar
   labels/dividers.
 - **Gauge Track** (`track`, `#aaaaaa`): Unfilled gauge track, hairline row
   divider on Time 2, secondary text on dark surfaces (hold labels on the action
   bar, prompt sub-lines, draining timer bar), and inactive Round 2 letters when
-  `sOnly` is active.
+  `sOnly` is active. On white it is 2.3:1, so it never marks an edge alone: the
+  gauge is outlined in Muted Slate (7.5:1).
+- **Inactive keys** sit below 3:1 on purpose (`muted` on black, `track` on
+  white). They do nothing while dimmed, which WCAG 1.4.11 exempts, and the
+  64-color palette has no gray between.
 
 ### Backlight Tints (Pebble Time 2)
 
@@ -439,7 +444,9 @@ rounded overlays:
 The visual anchor of arm health, paired directly with the 100px count.
 - **Geometry:** 8px horizontal bar (`emery`) or 300° outer arc, 14px thick
   (`gabbro`).
-- **States:** Track in `#aaaaaa`; fill in Relief Green (`#005555`) normally,
+- **States:** Track in `#aaaaaa`, edged in `#555555` so its full length reads in
+  the sun: a 1px outline on `emery`, a 1° cap at each end of the arc on
+  `gabbro`; fill in Relief Green (`#005555`) normally,
   Warning Amber (`#aa5500`) near a threshold or mid-batter crossing, and Error
   Red (`#aa0000`) at the limit (animating a 300 ms eased sweep when crossing
   the daily limit). It stays red, with the count, for as long as they're at
@@ -461,6 +468,8 @@ hardware keys.
   caption switches to its immediate action (`Out`, `Bat`, `Start`, `Field`) in
   high-contrast ink/white. When only Select is valid (`Three outs`, `New game?`,
   or batting), `B` and `F` dim to `#555555` (`emery`) or `#aaaaaa` (`gabbro`).
+  Under a prompt that waits for an answer, holding them does nothing either:
+  Back first, then hold Up to undo a third out. `Out?` leaves all three working.
 - **At bat:** With a batting order, `B` and `F` become up and down arrows
   (`Prev`, `Next` on `emery`). The batter's number is the 100px headline in
   Relief Green, so it isn't read as a count; a batter with no number shows
@@ -482,8 +491,8 @@ priority order (`sentence()` in `src/embeddedjs/mound.js`):
    `"We're batting"` / `"Press S to field"`
 2. Unclaimed link code → `"Code 1234 5678"` / `"Dugout Relief Settings"` (`fill`)
 3. Requesting code → `"Getting a code"` (`fill`)
-4. Linked, no limits yet → `"Open Dugout Relief"` / `"for limits"` (`fill`)
-5. Linked, no active game → `"Start the game"` / `"in Dugout Relief"` (`fill`)
+4. Linked, no active game → `"Start the game"` / `"in Dugout Relief"` (`fill`)
+5. Linked, no limits yet → `"Open Dugout Relief"` / `"for limits"` (`fill`)
 6. Softball at limit → `"At the limit"` / `"Finish the inning"` (`error`)
 7. Softball active → `"N innings left"` (`warn` at 1 left, else `fill`)
 8. Baseball at limit → `"At the limit"` / `"Finish the batter"` (or `"Change pitchers"`) (`error`)
@@ -491,7 +500,8 @@ priority order (`sentence()` in `src/embeddedjs/mound.js`):
 10. Baseball active → `"N to the limit"` or `"N to M rest day(s)"` (`warn` at ≤2 away, else `fill`)
 
 Normal-state text renders in black (`#000000`); warning and error states tint
-the text in `#aa5500` or `#aa0000`.
+the text in `#aa5500` or `#aa0000`. Two lines sit one font height apart, centered
+in the box, at either size.
 
 ### Prompts & Notices
 
@@ -515,7 +525,8 @@ top of the sentence area:
   `Batting`, `In the field`, `Extras on phone`, `Count from Dugout`).
 - **A pitch or batter from the phone:** Quiet. The numbers move, with no buzz
   and no toast over the sentence, unless it reaches the limit: that buzzes,
-  sweeps, and lights red as it does here. A change of side
+  sweeps, and lights red as it does here. Nor does it turn the backlight on or
+  keep it on, unless it reaches the limit or makes the third out. A change of side
   or inning is felt and said once, and closes an open menu or prompt.
 
 ### Touch Flash Pill
@@ -530,7 +541,8 @@ beside the corresponding button letter for 400 ms displaying `Ball`, `Strike`,
 
 Full-screen Relief Green (`#005555`) list opened by long-pressing Down:
 - **Header:** `Menu` + `1 / N` on `emery` (26px header with 1px `#aaaaaa`
-  rule); centered `Menu · 1 / N` on `gabbro` (34px header).
+  rule); centered `Menu · 1 / N` on `gabbro` (38px header,
+  138px wide: the chord there).
 - **Rows:** 36px row height, white labels (`F.menu` 24px, stepping to 18px if
   needed); selected row sits on a `#ffffff` rounded pill (`8px` radius) with
   `#005555` text. `emery` shows a 5-row scrolling window; `gabbro` centers the
@@ -573,7 +585,8 @@ at the top inside the arc on `gabbro`.
 | Daily limit reached    | `[500, 200, 500, 200, 500]`    | Red (`#ff0000`)    | Repeats once after 20 s until button/tap |
 
 Active play keeps the backlight awake and automatically releases it after 15
-minutes idle (`IDLE_LIGHT_MS`).
+minutes idle (`IDLE_LIGHT_MS`). Active means here: a button, a tap, or news worth
+a buzz, not each pitch counted on the phone.
 
 ## Do's and Don'ts
 
@@ -646,7 +659,9 @@ minutes idle (`IDLE_LIGHT_MS`).
   AppMessage JSON (`req`/`res`, 2048 B inbox / 1024 B outbox) rather than
   `pebbleproxy`. Outbound posts carry `{ seq, count, batterFirst, pitcherNo,
   heard }` to `https://dugoutrelief.com/api/v1/watch/links/{id}/messages` with
-  exponential retry (1 s to 30 s). Inbound 25 s long-polls trim multi-message
+  exponential retry (1 s to 30 s). A failed poll waits longer each time too
+  (3 s to 30 s), until the phone reconnects or a post gets through. Inbound 25 s
+  long-polls trim multi-message
   backlogs under 1100 B on the phone and reconcile counts, pitcher numbers
   (higher `pitcherNo` wins), innings, sport, limits, and rest bands without
   clobbering unsent offline pitches.

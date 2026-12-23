@@ -1,7 +1,7 @@
 {
   "name": "pitch-count",
   "author": "Niall Keleher",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "keywords": [
     "pebble-app"
@@ -52,6 +52,6 @@
     "build": "npm run minify && pebble build",
     "knip": "knip",
     "minify": "node scripts/minify.mjs",
-    "test": "node --test tests/watch.test.js"
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/watch.test.js"
   }
 }
