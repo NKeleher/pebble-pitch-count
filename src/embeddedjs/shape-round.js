@@ -107,28 +107,24 @@ export const letterAt = (l, z) => ({
 	y: (l.h >> 1) + Math.floor(((z - 1) * l.glyphR) / 2),
 });
 
-// Key `lit` gets a Relief Green disc behind its letter, `fill` of its size.
+// Letter z; key `lit` gets a Relief Green disc behind its own, `fill` of its size.
+function key(l, z, lit, fill, sNow, sOnly) {
+	const c = letterAt(l, z), r = z === lit ? Math.round(16 * fill) : 0;
+	if (r > 0) render.drawCircle(C.fill, c.x, c.y, r, 0, 360);
+	if (sOnly === 2 && z !== 1) return arrow(c.x, c.y, z, r >= 10 ? C.paper : C.ink);
+	const col = r >= 10 ? C.paper : z === 1 && sNow ? C.ink : sOnly === 1 ? C.track : C.muted;
+	text("BSF"[z], F.letter, col, c.x - 12, c.y - (F.letter.height >> 1) - 5, 24, "center");
+}
+
 export function buttons(l, lit, fill, sNow, sOnly) {
-	for (let z = 0; z < 3; z++) {
-		const c = letterAt(l, z), r = z === lit ? Math.round(16 * fill) : 0;
-		if (r > 0) render.drawCircle(C.fill, c.x, c.y, r, 0, 360);
-		const col = r >= 10 ? C.paper : z === 1 && sNow ? C.ink : sOnly === 1 ? C.track : C.muted;
-		if (sOnly === 2 && z !== 1) {
-			arrow(c.x, c.y, z, r >= 10 ? C.paper : C.ink);
-			continue;
-		}
-		text("BSF"[z], F.letter, col, c.x - 12, c.y - (F.letter.height >> 1) - 5, 24, "center");
-	}
+	for (let z = 0; z < 3; z++) key(l, z, lit, fill, sNow, sOnly);
 }
 
 export function drawButtons(l, lit, fill, sNow, sOnly) {
 	if (lit < 0) return false; // full redraw restores the inner arc edge behind the disc
-	const c = letterAt(l, lit), r = Math.round(16 * fill);
+	const c = letterAt(l, lit);
 	render.begin(c.x - 17, c.y - 17, 34, 34);
-	if (r > 0) render.drawCircle(C.fill, c.x, c.y, r, 0, 360);
-	const col = r >= 10 ? C.paper : lit === 1 && sNow ? C.ink : sOnly === 1 ? C.track : C.muted;
-	if (sOnly === 2 && lit !== 1) arrow(c.x, c.y, lit, r >= 10 ? C.paper : C.ink);
-	else text("BSF"[lit], F.letter, col, c.x - 12, c.y - (F.letter.height >> 1) - 5, 24, "center");
+	key(l, lit, lit, fill, sNow, sOnly);
 	render.end();
 	return true;
 }

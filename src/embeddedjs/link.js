@@ -71,27 +71,30 @@ export let code = ""; // shown until the page claims the link
 export let live = true; // false: the page has no game under way
 export let tap = localStorage.getItem("tap") !== "0";
 
+// Saved as a list: a name for each would cost the watch's memory. Until 1.4.0
+// it was an object with these in the same order, so both read the same way.
+// Only ever add to the end.
 function load() {
 	try {
-		const s = JSON.parse(localStorage.getItem("link") ?? "{}");
-		seq = s.seq | 0;
-		acked = Math.min(s.acked | 0, seq);
-		appCount = s.appCount | 0;
-		appTime = s.appTime || 0;
-		id = s.id || "";
-		token = s.token || "";
-		code = s.code || ""; // an unclaimed link stays unclaimed after a restart
+		const s = Object.values(JSON.parse(localStorage.getItem("link") ?? "[]"));
+		seq = s[0] | 0;
+		acked = Math.min(s[1] | 0, seq);
+		appCount = s[2] | 0;
+		appTime = s[3] || 0;
+		id = s[4] || "";
+		token = s[5] || "";
+		code = s[6] || ""; // an unclaimed link stays unclaimed after a restart
 		// Where the watch was on the relay: from 0, an old page count would
 		// count as new and undo pitches already sent.
-		after = s.after | 0;
-		lastPost = s.lastPost | 0;
-		applied = s.applied | 0;
-		pageInning = s.pageInning | 0;
-		pageSoftball = typeof s.pageSoftball === "number" ? s.pageSoftball : -1;
-		pageEnded = s.pageEnded ? 1 : 0;
-		arms = s.arms || "";
-		changes = s.changes || "";
-		names = s.names || "";
+		after = s[7] | 0;
+		lastPost = s[8] | 0;
+		applied = s[9] | 0;
+		pageInning = s[10] | 0;
+		pageSoftball = s[11] ?? -1;
+		pageEnded = s[12] | 0;
+		arms = s[13] || "";
+		changes = s[14] || "";
+		names = s[15] || "";
 	} catch {
 		seq = acked = appCount = appTime = 0;
 	}
@@ -99,10 +102,7 @@ function load() {
 
 function save() {
 	try {
-		localStorage.setItem(
-			"link",
-			JSON.stringify({ seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball, pageEnded, arms, changes, names }),
-		);
+		localStorage.setItem("link", JSON.stringify([seq, acked, appCount, appTime, id, token, code, after, lastPost, applied, pageInning, pageSoftball, pageEnded, arms, changes, names]));
 	} catch {}
 }
 

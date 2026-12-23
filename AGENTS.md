@@ -53,7 +53,10 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
 - **Minified build:** `npm run build` writes shortened copies of the modules to
   `src/embeddedjs/min/` (`scripts/minify.mjs`), which the manifest builds from,
   then runs `pebble build`. Names are loaded into RAM too, so this saves about
-  11 KB on Pebble Time 2. Commit them with the source: CloudPebble builds
+  15 KB on Pebble Time 2. It also turns exported tables of numbers
+  (`game.PITCH`) into plain numbers, and gives the property names in its `OWN`
+  list one letter each. Add a new property of ours there; never one that is
+  sent, saved, looked up by a string, or known to the engine. Commit them with the source: CloudPebble builds
   from `main` and runs no scripts. CI fails if they're out of date. Don't
   bundle the modules into one: it overflows the engine's stack.
 - **Flash `localStorage` (8 KB file):** `game.js` packs game state and up to 12
@@ -62,6 +65,8 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
   (drops `undoStack` before retrying so the live count is never lost), skip
   flash writes when pitcher metadata is unchanged, and never write during
   `load()`.
+- **Saved link (`link.js`):** key `"link"` is a list, read by position. Only add
+  to the end: older versions' saves are read the same way.
 - **Timers (`clock.js`):** Never call `setTimeout`, `clearTimeout` or
   `setInterval`. On SDK 4.44 they leave system timers behind, and at 32 the
   system closes the app mid-game. Use `ring(ms, fn)` and `cancel(timer)`.

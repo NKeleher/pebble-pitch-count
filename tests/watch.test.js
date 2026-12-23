@@ -30,6 +30,9 @@ function makeStorage(opts = {}) {
 }
 
 const ls = makeStorage();
+// The link is saved as a list, in this order.
+const LINK = ["seq", "acked", "appCount", "appTime", "id", "token", "code", "after", "lastPost", "applied", "pageInning", "pageSoftball", "pageEnded", "arms", "changes", "names"];
+const savedLink = () => Object.fromEntries(JSON.parse(ls.getItem("link")).map((v, i) => [LINK[i], v]));
 globalThis.localStorage = ls;
 const game = await import("../src/embeddedjs/game.js");
 
@@ -583,8 +586,9 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 	});
 
 	try {
-		// Seed a claimed link so poll() starts immediately on GET messages.
-		ls.setItem("link", JSON.stringify({ seq: 0, acked: 0, appCount: 0, appTime: 0, id: "L1", token: "T1", code: "", after: 0, lastPost: 0, applied: 0 }));
+		// Seed a claimed link so poll() starts immediately on GET messages: as
+		// 1.3.1 saved it, which an update must still read.
+		ls.setItem("link", JSON.stringify({ seq: 0, acked: 0, appCount: 0, appTime: 0, id: "L1", token: "T1", code: "", after: 0, lastPost: 0, applied: 0, pageInning: 0, pageSoftball: -1, pageEnded: 0, arms: "", changes: "", names: "9=Zed" }));
 		game.newGame(true);
 		const pNo = game.pitcher.number;
 
@@ -625,6 +629,7 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		link.start((n) => {
 			if (n) newsLog.push(n);
 		});
+		assert.equal(link.nameOf("9"), "Zed", "read from 1.3.1's save");
 
 		// 1. Page sends initial baseball state at inning 1, count 10
 		pushFromPage({ live: true, pitcherNo: pNo, inning: 1, total: 10, uniform: "12", limit: 85, bands: "21:1,36:2", sport: "baseball" });
@@ -792,11 +797,11 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		assert.equal(link.nameOf("2", 9), "", "not 12's");
 		assert.equal(link.nameOf("5", 3), "Zoë", "a shared number: by spot");
 		assert.equal(game.pitcher.name, "#12", "picks still go by number");
-		assert.equal(JSON.parse(ls.getItem("link")).names, "12=Hank;7=Sam H.;@3=Zoë", "kept through a restart");
+		assert.equal(savedLink().names, "12=Hank;7=Sam H.;@3=Zoë", "kept through a restart");
 		pushFromPage(onPage());
 		await waitFor(() => !link.nameOf("12"));
 		assert.deepEqual(called(), ["", "", "", "", ""]);
-		assert.equal(JSON.parse(ls.getItem("link")).names, "", "turned off: gone from the watch");
+		assert.equal(savedLink().names, "", "turned off: gone from the watch");
 		pushFromPage(onPage({ names: "@0=Ava;12=Hank" }));
 		await waitFor(() => link.nameOf("", 0) === "Ava");
 		// An older page that doesn't say who can come in: no picking.
@@ -818,7 +823,7 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		assert.equal(link.arms, "7/85/0/21:1,36:2", "not offered again");
 		game.pitch(game.PITCH.BALL);
 		link.changed();
-		const saved = JSON.parse(ls.getItem("link"));
+		const saved = savedLink();
 		assert.equal(saved.changes, `${n + 1}/4/21/2`, "a restart keeps it");
 		assert.equal(saved.arms, link.arms);
 		globalThis.watch.connected.pebblekit = true;
@@ -869,7 +874,7 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		await waitFor(() => game.pitcher.name === "#9");
 		assert.equal(newsLog.at(-1), link.NEWS.PITCHER);
 		assert.equal(game.play.count, 3);
-		assert.equal(JSON.parse(ls.getItem("link")).changes, "");
+		assert.equal(savedLink().changes, "");
 
 		// The same in softball, where the pick has thrown nothing: Dugout Relief's
 		// innings, and nothing left to take back.
@@ -913,10 +918,10 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		}
 		assert.equal(link.canPick(), false);
 		unpick();
-		assert.equal(JSON.parse(ls.getItem("link")).changes.split(";").length, 5);
+		assert.equal(savedLink().changes.split(";").length, 5);
 		// Unlinking drops them.
 		link.forget();
-		assert.equal(JSON.parse(ls.getItem("link")).changes, "");
+		assert.equal(savedLink().changes, "");
 		globalThis.watch.connected.pebblekit = true;
 
 		// Unlinked with a count on its way and a poll waiting: what comes back is
@@ -964,11 +969,11 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 		await waitFor(() => game.play.count === 40);
 		lateCount(401, null);
 		await settle();
-		assert.equal(JSON.parse(ls.getItem("link")).id, "N3");
+		assert.equal(savedLink().id, "N3");
 
 		// The next game is away: it opens at bat, once.
 		pushFromPage({ live: false, pitcherNo: m, ended: true });
-		await waitFor(() => JSON.parse(ls.getItem("link")).pageEnded === 1 && waitReply);
+		await waitFor(() => savedLink().pageEnded === 1 && waitReply);
 		game.resetGame(false);
 		link.discard(false);
 		const away = { batsFirst: true, order: "12,7,,4" };

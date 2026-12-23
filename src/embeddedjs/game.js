@@ -27,21 +27,21 @@ const VERSION = 2;
 // localStorage on the watch is one 8 KB file: a play is saved as numbers in
 // this order, so the game and its undo history fit many times over. Yes and no
 // are 1 and 0.
-const PLAY_KEYS = [
-	"count",
-	"batterFirst",
-	"balls",
-	"strikes",
-	"outs",
-	"inning",
-	"inningsPitched",
-	"batterOpen",
-	"pitchedThisInning",
-	"batting",
-	"fieldedYet",
-	"up",
-	"batted",
-];
+const PLAY_KEYS = Object.keys({
+	count: 0,
+	batterFirst: 0,
+	balls: 0,
+	strikes: 0,
+	outs: 0,
+	inning: 0,
+	inningsPitched: 0,
+	batterOpen: 0,
+	pitchedThisInning: 0,
+	batting: 0,
+	fieldedYet: 0,
+	up: 0,
+	batted: 0,
+}); // not strings: the build shortens names, and these must match
 // count: pitches by the current pitcher, this game. batterFirst: the pitch
 // number of the current (or last) batter's first pitch. inning: the innings we
 // field, from 1. inningsPitched: softball, innings this pitcher threw in.
