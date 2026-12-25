@@ -281,9 +281,9 @@ function received(b, relaySeq) {
 	live = b.live !== false;
 	names = (live && b.names) || "";
 	const mine = game.pitcher.number;
-	const theirs = typeof b.pitcherNo === "number" ? b.pitcherNo : mine;
+	const theirs = b.pitcherNo ?? mine;
 	// From before a new game here, the last one's limits: the next message has this one's.
-	if (!live || theirs >= mine) limits = live && (b.noNew || b.stop) ? [b.noNew, b.stop, b.warnAt].join() : "";
+	if (!live || theirs >= mine) limits = b.noNew || b.stop ? [b.noNew, b.stop, b.warnAt].join() : "";
 	const softball = b.sport === "softball";
 	const total = typeof b.total === "number" ? b.total : null;
 	if (theirs < mine) unnamePitcher();

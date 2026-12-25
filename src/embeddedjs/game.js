@@ -376,7 +376,7 @@ export function resetGame(clearLimits) {
 
 /** A count, an out or an inning is in play: worth a "New game?". */
 export function inProgress() {
-	return !!(play.count || play.inningsPitched || play.inning > 1 || play.outs || play.batting || play.runs);
+	return play.inning + play.count + play.inningsPitched + play.outs + play.batting + play.runs > 1;
 }
 
 export function undo() {
