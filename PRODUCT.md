@@ -75,7 +75,7 @@ owner turns on short ones.
   (`Hank`, `Sam H.`; never a full last name). Otherwise only anonymous game-day state passes: uniform number (such as `#12`),
   pitch count, current batter's starting pitch, inning, sport, daily limit,
   rest-band thresholds, who can come in, and the batting order, all by uniform
-  number.
+  number, the score, and the game's time limits.
 
 ## Capabilities and Constraints
 
@@ -92,6 +92,12 @@ owner turns on short ones.
   up are the same on the phone and the watch; either can change them. Dugout
   Relief wins a clash, but no pitch counted here is lost to one. An extra
   inning starts on the phone.
+- **Score:** Runs for each side, added from the menu (`We scored` at bat, `They
+  scored` in the field) or on the phone, shown as `Us 3-5` in place of `Up to
+  date`. Undo (hold Up, at bat too) takes one back. No innings, no players, gone with the game.
+- **Time left (linked):** With a time limit set in Dugout Relief, the line under
+  the count adds `22 min` (or `Last inning · 12 min`, once no new inning can start). The
+  watch counts down on its own, so it works with no signal.
 - **Buttons-first controls (optional touch):**
   - Short press: Up = Ball (`B`), Select = Strike (`S`, or confirm active prompt
     / `Take the field` while batting), Down = Foul (`F`), Back = answer "not
@@ -102,7 +108,8 @@ owner turns on short ones.
   - Optional touch (honors Pebble Settings > Touch and Dugout Relief's tap
     toggle; disabled while batting or in Menu): tap aligned with `B`, `S`, or
     `F` counts that pitch; horizontal swipe across glass records `In play`.
-- **Menu actions:** `We're batting` / `Take the field`, `Hit by pitch`,
+- **Menu actions:** `We're batting` / `Take the field`, `We scored` / `They
+  scored`, `Hit by pitch`,
   `Out, no pitch`, `Take off 1 pitch` (baseball), `New pitcher` (linked, a list
   of who can come in; `Change pitcher on phone` until Dugout Relief has sent
   one), `New game` or `Reset game`, and `Unlink phone` (linked). What can't be undone asks first. Undo right
@@ -115,7 +122,8 @@ owner turns on short ones.
 - **Alerts & glanceability:** Distinct haptic ticks per pitch type (can be
   toggled off in Dugout Relief), escalating haptics at 2 pitches from a band or
   limit (1 inning left in softball), rest-band crossing, and daily limit
-  (repeating once after 20 s until acknowledged); RGB backlight tint on Pebble
+  (repeating once after 20 s until acknowledged); its own pattern and a notice as
+  a time limit comes near and arrives (while the app is open); RGB backlight tint on Pebble
   Time 2 (orange at band crossing, red at daily limit while we field, the coach's own color otherwise);
   backlight stays on during active play and releases after 15 minutes idle
   (pitches counted on the phone don't hold it on);

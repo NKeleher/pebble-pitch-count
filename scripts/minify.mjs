@@ -37,6 +37,9 @@ const OWN = [
 const files = readdirSync(from).filter((f) => f.endsWith(".js"));
 const source = {};
 for (const file of files) source[file] = readFileSync(new URL(file, from), "utf8");
+// `b` in link.js is a message from Dugout Relief: a name in OWN would read as nothing.
+const sent = source["link.js"].match(new RegExp(`\\bb\\.(${OWN.join("|")})\\b`));
+if (sent) throw new Error(`link.js reads ${sent[0]}, a name in OWN`);
 const moduleOf = (file) => (file.startsWith("shape-") ? "shape" : file.replace(".js", "")); // two watches, one module
 
 // 0 is a, 25 is z, 26 is aa.

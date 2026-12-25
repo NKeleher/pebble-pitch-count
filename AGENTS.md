@@ -48,6 +48,9 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
   loaded. Keep modules lean, avoid extra abstractions or dependencies, cache
   per-pitcher geometry (such as trig notch endpoints in `shape-round.js`), and
   keep `BigShoulders-100` restricted to digits `0`–`9`.
+  Keep fixed lists as text to split (`PROMPT_WORDS`, the patterns in
+  `haptics.js`): an array costs 16 bytes an item for as long as the app runs.
+  Peak heap stays under 110,000 B on both watches after 40 pitches.
   Read arrays by index, not `const [a, b] =` or `for...of`: those compile to
   the whole iterator protocol.
 - **Minified build:** `npm run build` writes shortened copies of the modules to
@@ -56,12 +59,13 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
   15 KB on Pebble Time 2. It also turns exported tables of numbers
   (`game.PITCH`) into plain numbers, and gives the property names in its `OWN`
   list one letter each. Add a new property of ours there; never one that is
-  sent, saved, looked up by a string, or known to the engine. Commit them with the source: CloudPebble builds
+  sent, saved, looked up by a string, or known to the engine (the build refuses
+  one that `link.js` reads from a message). Commit them with the source: CloudPebble builds
   from `main` and runs no scripts. CI fails if they're out of date. Don't
   bundle the modules into one: it overflows the engine's stack.
 - **Flash `localStorage` (8 KB file):** `game.js` packs game state and up to 12
   undo snapshots as comma-separated numbers under key `"game"`. Bump `VERSION`
-  if `PLAY_KEYS` or saved schema changes. Preserve the quota-error fallback
+  if the saved schema changes; a key added at the end of `PLAY_KEYS` needs none. Preserve the quota-error fallback
   (drops `undoStack` before retrying so the live count is never lost), skip
   flash writes when pitcher metadata is unchanged, and never write during
   `load()`.
@@ -95,7 +99,8 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
 - **Privacy:** The watch link carries uniform numbers (`#12`), counts,
   `batterFirst`, pitching changes, inning, sport, limits, rest bands, who can
   come in (`arms`), who bats (`order`, `batsFirst`), and the at-bat (`play`:
-  side, balls, strikes, outs, who's up). Child names only in
+  side, balls, strikes, outs, who's up), the score (`score`), and the game's
+  time limits (`noNew`, `stop`, `warnAt`). Child names only in
   `names`, which Dugout Relief sends only once the team's owner agrees: short
   ones, shown on screen (`link.nameOf`), never sent back, never in the
   launcher's line, and dropped when a message comes without them.

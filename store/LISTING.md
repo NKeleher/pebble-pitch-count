@@ -31,10 +31,12 @@ Pair once with Dugout Relief (dugoutrelief.com) using an 8-digit code—no accou
 required. Counts and batter-start markers flow straight back to your dugout
 Pitching view, and you can bring in the next pitcher from your wrist. While your
 team bats, see who's up, on deck, and in the hole. Balls, strikes, outs, and the
-batter stay the same on your phone and your watch. Pitcher changes on your
+batter stay the same on your phone and your watch. So does the score, and if
+your game has a time limit, the watch shows the minutes left and buzzes as it
+comes near. Pitcher changes on your
 phone, innings, daily limits, rest bands, and sport (baseball pitches or
 softball innings) update automatically on your watch. Only uniform numbers,
-counts, and limits cross the link, unless the team's owner turns on short names.
+counts, limits, and the score cross the link, unless the team's owner turns on short names.
 
 Works with no signal in the dugout: every pitch saves immediately to the watch,
 queues safely when signal drops, and sends once the link returns. Also works
@@ -48,6 +50,15 @@ Limits come from Dugout Relief defaults or your own settings—always confirm wi
 your league rules. <!-- description:end -->
 
 ## Release Notes
+
+### `1.5.0`
+
+The score and the time left.
+
+- Add a run from the menu: We scored at bat, They scored in the field. Hold Up to
+  take it back. It stays the same on your phone.
+- Set a time limit in Dugout Relief (Settings, Game day) and the watch shows the
+  minutes left. It buzzes 30, 15, and 5 minutes before, with or without signal.
 
 ### `1.4.1`
 

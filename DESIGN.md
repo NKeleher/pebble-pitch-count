@@ -290,7 +290,7 @@ characters `0`–`9` only)\
 - **Of** (`F.of`, Gothic-Regular, 18px): Limit denominator (`of 85`,
   `of 6 innings`) and offline waiting line (`3 waiting, last sent 4m ago`).
 - **Status** (`F.status`, Gothic-Bold, 14px): Link status (`Up to date`,
-  `No signal`, `Quiet Time`), Round 2 bottom status (`Inn 1 · Up to date`),
+  `No signal`, `Quiet Time`, or the score, `Us 3-5`), Round 2 bottom status (`Inn 1 · Up to date`),
   Time 2 action-bar hold captions (`Undo`, `Play`, `Menu`, `Out`, `Bat`,
   `Start`, `Field`), and menu header counter (`1 / 7`, in white). Prompt
   sub-lines (`Safe? Next pitch`) are 18px, and step down to this only if they
@@ -524,7 +524,8 @@ top of the sentence area:
 - **Notice toast:** Single-line 30px card shown for 2000 ms for confirmations
   and remote changes (`Not counted`, `Nothing to undo`, `Count is 0`,
   `Change on phone`, `New pitcher`, `#7 pitching`, `Back to #12`, `Inning N`,
-  `Batting`, `In the field`, `Extras on phone`, `Count from Dugout`).
+  `Batting`, `In the field`, `Extras on phone`, `Count from Dugout`, `Us 3-5`,
+  `No new inning in 15 min`, `Hard stop in 5 min`, `Time's up`).
 - **A pitch or batter from the phone:** Quiet. The numbers move, with no buzz
   and no toast over the sentence, unless it reaches the limit: that buzzes,
   sweeps, and lights red as it does here. Nor does it turn the backlight on or
@@ -583,6 +584,7 @@ at the top inside the arc on `gabbro`.
 | At bat: any button     | None                           | Default            | A buzz means a pitch or a warning      |
 | Undo / Take off 1      | `[30, 60, 30, 60, 30]`         | Re-evaluated       | Triple-tick; skipped if nothing to undo |
 | Near band or limit     | `[80, 120, 80]`                | Default            | 2 pitches away (baseball) / 1 inn left |
+| Time limit near or up  | `[100, 100, 100, 100, 400]`    | Default            | Two short, one long; turns the light on |
 | Rest band crossed      | `[300, 150, 300]`              | Orange (`#ff5500`) | Cancels any tick in progress           |
 | Daily limit reached    | `[500, 200, 500, 200, 500]`    | Red (`#ff0000`)    | Repeats once after 20 s until button/tap |
 
