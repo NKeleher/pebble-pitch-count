@@ -1349,7 +1349,7 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 			const number = game.pitcher.number++;
 			pushFromPage(onPage({ pitcherNo: number, total: 35, stop: 1800000900 }));
 			await waitFor(() => waitReply);
-			await new Promise((resolve) => setTimeout(resolve, 50));
+			await new Promise((resolve) => origSetTimeout(resolve, 50));
 			assert.equal(link.limits, "");
 			game.pitcher.number = number;
 
