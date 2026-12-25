@@ -236,8 +236,9 @@ export function endFielding() {
 	if (play.batting) return;
 	pushUndo();
 	play.batting = 1;
-	// Batting first, before a pitch or an out, isn't fielding: inning 1 is next.
-	if (play.outs) play.fieldedYet = 1;
+	// Batting first, before a pitch, an out or a run of theirs, isn't fielding:
+	// inning 1 is next.
+	if (play.outs || play.runs % 100) play.fieldedYet = 1;
 	// Softball's page goes by its schedule: it says when we bat first.
 	if (!play.fieldedYet && !pitcher.sport) away = 1;
 	play.outs = 0;
@@ -375,7 +376,7 @@ export function resetGame(clearLimits) {
 
 /** A count, an out or an inning is in play: worth a "New game?". */
 export function inProgress() {
-	return play.count > 0 || play.inningsPitched > 0 || play.inning > 1 || play.outs > 0 || !!play.batting;
+	return !!(play.count || play.inningsPitched || play.inning > 1 || play.outs || play.batting || play.runs);
 }
 
 export function undo() {

@@ -244,6 +244,24 @@ test("game.js: 40-pitch game, walks, Ks, fouls, in-play, 3 outs, Little League r
 	assert.equal(game.atLimit(), false, "no limit, none reached");
 });
 
+test("game.js: a run alone is a game under way, and theirs says we fielded", () => {
+	game.newGame(true);
+	assert.equal(game.inProgress(), false);
+	game.run();
+	assert.equal(game.inProgress(), true);
+	game.endFielding();
+	game.takeField();
+	assert.equal(game.play.inning, 2);
+
+	// Taken back, we're batting first: inning 1 is next.
+	game.newGame(true);
+	game.run();
+	game.undo();
+	game.endFielding();
+	game.takeField();
+	assert.equal(game.play.inning, 1);
+});
+
 test("game.js: runs for whoever is at bat, undone, kept through a pick, and from Dugout Relief", () => {
 	game.newGame(true);
 	assert.equal(game.score(), "0-0");
@@ -1327,6 +1345,13 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 			assert.equal(game.score(), "1-2", "a page that sends no score changes nothing");
 			at("1/0/0/0/1", 3, 35, { order: "12,7,,4" });
 			await waitFor(() => !link.limits && waitReply);
+			// From before a new pitcher number here: the last game's limits.
+			const number = game.pitcher.number++;
+			pushFromPage(onPage({ pitcherNo: number, total: 35, stop: 1800000900 }));
+			await waitFor(() => waitReply);
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			assert.equal(link.limits, "");
+			game.pitcher.number = number;
 
 			// Softball: an inning begun there with an out in it is the one we're in.
 			const soft = (inning, total) => pushFromPage(onPage({ pitcherNo: no + 1, sport: "softball", bands: "", total, inning, play: "0/0/0/1/0" }));
