@@ -55,7 +55,8 @@ are enabled (and not batting or in the menu), tapping level with `B`, `S`, or
 `In play`.
 
 While your team bats and the watch is linked, it shows who's up, on deck and in
-the hole. Down is the next batter, Up the one before, and Select takes the field.
+the hole. Down is the next batter, Up the one before (hold it for Undo), and
+Select takes the field.
 The batter's count, outs, inning and who's up stay the same on your phone and
 the watch, whichever one you use. Extra innings start on the phone.
 

@@ -309,9 +309,10 @@ test("game.js: one time limit at a time, each warning once", () => {
 	assert.equal(game.timeLeft(both, at(70), at(107))[1], "No new inning");
 	const shows = (l, m) => game.timeLeft(l, at(m), at(m))[0];
 	assert.equal(shows(both, 0), "105 min");
-	assert.equal(shows(both, 105), "Stop 15 min");
+	assert.equal(shows(both, 105), "Last inning · 15 min");
+	assert.equal(shows(limits("", 60), 45), "Stop 15 min");
 	assert.equal(shows(both, 121), "Time's up");
-	assert.equal(shows(limits(1, ""), 9), "No new inning");
+	assert.equal(shows(limits(1, ""), 9), "Last inning");
 	assert.equal(shows("", 0), undefined);
 });
 

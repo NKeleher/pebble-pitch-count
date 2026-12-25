@@ -245,8 +245,8 @@ function drawMound() {
 	// All well, the time left, if this game has a limit.
 	const ww = waitingWords(), more = ww ?? game.timeLeft(link.limits, 0, Date.now() / 1000).slice(0, 1);
 	if (more[0]) {
-		const short = more.at(-1);
-		const tries = [of ? `${of} · ${more[0]}` : more[0], ...more.slice(0, -1), of ? `${of} · ${short}` : short, short];
+		const short = more.at(-1), pre = of && `${of} · `;
+		const tries = [pre + more[0], ...more.slice(0, -1), pre + short, short];
 		line = tries.find((t) => width(t, F.of) <= L.of.w) ?? short;
 	}
 	if (!prompt || !L.prompt) text(line, F.of, ww && link.state === link.STATE.OFFLINE ? C.warn : C.muted, L.of.x, L.of.y, L.of.w, "center");

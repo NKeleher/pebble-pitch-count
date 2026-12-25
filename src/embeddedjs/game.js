@@ -197,22 +197,24 @@ export function adoptScore(text) {
  *  counts. Returns what to show, and what came due since `was`; nothing
  *  without limits. The same rules as Dugout Relief's gameClock.ts. */
 export function timeLeft(limits, was, now) {
-	const a = limits.split(",");
-	let at = +a[0], words = "No new inning", past = 0, due;
-	if (+a[1] && now >= at) {
+	const a = limits.split(","), stop = +a[1];
+	let at = +a[0], words = "No new inning", show = "", past = 0, due;
+	if (stop && now >= at) {
 		if (at > was) due = words;
 		past = at;
-		at = +a[1];
+		at = stop;
 		words = "Hard stop";
+		// Past no new inning, it's the last one, and says so until the stop.
+		show = past ? "Last inning · " : "Stop ";
 	}
 	if (!at) return [];
 	const left = `${Math.ceil((at - now) / 60)} min`, on = at > now;
-	const all = on ? `${words} in ${left}` : +a[1] ? "Time's up" : words;
+	const all = on ? `${words} in ${left}` : stop ? "Time's up" : words;
 	for (let i = 1; i < a.length; i++) {
 		const t = at - (i > 1 ? a[i] * 60 : 0);
 		if (t > was && t <= now && t > past) due = all;
 	}
-	return [on ? (+a[1] === at ? `Stop ${left}` : left) : all, due];
+	return [on ? show + left : stop ? all : "Last inning", due];
 }
 
 /** A pitch counted by mistake; false at 0. */

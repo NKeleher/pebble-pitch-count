@@ -94,9 +94,9 @@ owner turns on short ones.
   inning starts on the phone.
 - **Score:** Runs for each side, added from the menu (`We scored` at bat, `They
   scored` in the field) or on the phone, shown as `Us 3-5` in place of `Up to
-  date`. Undo takes one back. No innings, no players, gone with the game.
+  date`. Undo (hold Up, at bat too) takes one back. No innings, no players, gone with the game.
 - **Time left (linked):** With a time limit set in Dugout Relief, the line under
-  the count adds `22 min` (or `Stop 12 min`, once no new inning can start). The
+  the count adds `22 min` (or `Last inning · 12 min`, once no new inning can start). The
   watch counts down on its own, so it works with no signal.
 - **Buttons-first controls (optional touch):**
   - Short press: Up = Ball (`B`), Select = Strike (`S`, or confirm active prompt

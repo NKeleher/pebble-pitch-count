@@ -283,7 +283,7 @@ One word per idea across watch and web app:
 | Crossing limit                 | At the limit                                  | Limit exceeded, Maxed out     |
 | Switching halves               | We're batting / Take the field                | Offense / Defense             |
 | The score                      | Us 3-5, We scored, They scored                | Home, Away, Runs              |
-| Time running out               | No new inning in 15 min, Hard stop in 5 min   | Alarm, Countdown              |
+| Time running out               | No new inning in 15 min, Last inning · 13 min | Alarm, Countdown              |
 | Correcting a miscounted pitch  | Take off 1 pitch (menu), Undo (long Up)       | Decrement, Revert             |
 | Pitcher identity on watch      | `#12`, or `Hank` if turned on; Pitcher        | child's full name             |
 
