@@ -52,7 +52,7 @@ Dugout Relief up to date automatically.
   queue safely while offline, and send once signal returns. Also works
   standalone without linking.
 - Privacy holds on the wrist: the watch relay carries uniform numbers (such as
-  `#12`), counts, innings, and limits, never a roster. Short names only if the
+  `#12`), counts, innings, limits, and the score, never a roster. Short names only if the
   team's owner turns them on.
 
 ## 3. Positioning
@@ -282,6 +282,8 @@ One word per idea across watch and web app:
 | Crossing band mid-batter       | Finish the batter / Still 1 rest day          | Finish AB / Threshold active  |
 | Crossing limit                 | At the limit                                  | Limit exceeded, Maxed out     |
 | Switching halves               | We're batting / Take the field                | Offense / Defense             |
+| The score                      | Us 3-5, We scored, They scored                | Home, Away, Runs              |
+| Time running out               | No new inning in 15 min, Hard stop in 5 min   | Alarm, Countdown              |
 | Correcting a miscounted pitch  | Take off 1 pitch (menu), Undo (long Up)       | Decrement, Revert             |
 | Pitcher identity on watch      | `#12`, or `Hank` if turned on; Pitcher        | child's full name             |
 

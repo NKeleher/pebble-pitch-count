@@ -29,8 +29,12 @@ code—no account required—or use it standalone offline in the dugout.
 - **Works with no signal:** Every pitch saves immediately to the watch, queues
   safely when cell signal or Bluetooth drops, and sends once the link returns.
   Shows how many pitches are waiting and how long since the last confirmed send.
+- **Score and time:** Add runs from the menu or on the phone. With a time limit
+  set in Dugout Relief, shows the minutes left and buzzes as it comes near, with
+  or without signal.
 - **Private by default:** No account needed. The watch link carries uniform
-  numbers (such as `#12`), counts, innings, sport, and pitching limits. Short
+  numbers (such as `#12`), counts, innings, sport, pitching limits, the score,
+  and time limits. Short
   names (`Hank`, `Sam H.`) cross it only if the team's owner turns them on in
   Dugout Relief.
 - **Glanceable launcher status:** Updates Pebble's App Glance subtitle with the
@@ -55,7 +59,8 @@ the hole. Down is the next batter, Up the one before, and Select takes the field
 The batter's count, outs, inning and who's up stay the same on your phone and
 the watch, whichever one you use. Extra innings start on the phone.
 
-**Menu actions:** `We're batting` / `Take the field`, `Hit by pitch`,
+**Menu actions:** `We're batting` / `Take the field`, `We scored` / `They
+scored`, `Hit by pitch`,
 `Out, no pitch`, `Take off 1 pitch` (baseball), `New pitcher`, `New game` or
 `Reset game`, and `Unlink phone` (when linked).
 

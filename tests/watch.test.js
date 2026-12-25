@@ -32,7 +32,7 @@ function makeStorage(opts = {}) {
 
 const ls = makeStorage();
 // The link is saved as a list, in this order.
-const LINK = ["seq", "acked", "appCount", "appTime", "id", "token", "code", "after", "lastPost", "applied", "pageInning", "pageSoftball", "pageEnded", "arms", "changes", "names"];
+const LINK = ["seq", "acked", "appCount", "appTime", "id", "token", "code", "after", "lastPost", "applied", "pageInning", "pageSoftball", "pageEnded", "arms", "changes", "names", "limits"];
 const savedLink = () => Object.fromEntries(JSON.parse(ls.getItem("link")).map((v, i) => [LINK[i], v]));
 globalThis.localStorage = ls;
 const game = await import("../src/embeddedjs/game.js");
@@ -242,6 +242,77 @@ test("game.js: 40-pitch game, walks, Ks, fouls, in-play, 3 outs, Little League r
 	assert.equal(game.atLimit(), true);
 	game.newGame(true);
 	assert.equal(game.atLimit(), false, "no limit, none reached");
+});
+
+test("game.js: runs for whoever is at bat, undone, kept through a pick, and from Dugout Relief", () => {
+	game.newGame(true);
+	assert.equal(game.score(), "0-0");
+	game.run();
+	assert.equal(game.score(), "0-1", "in the field: theirs");
+	game.pitch(game.PITCH.BALL);
+	game.endFielding();
+	game.run();
+	assert.equal(game.score(), "1-1", "at bat: ours");
+	game.undo();
+	assert.equal(game.score(), "0-1");
+
+	// A run since a pick stays when the pick is taken back.
+	game.pickPitcher("7/85/0/21:1,36:2");
+	game.adoptScore("0-1"); // our own, back again: the pick can still be taken back
+	game.run();
+	game.undo();
+	assert.equal(game.takeBackPick(), true);
+	assert.equal(game.score(), "0-1");
+
+	// Saved, and an older save has none.
+	game.load();
+	assert.equal(game.score(), "0-1");
+	const saved = JSON.parse(ls.getItem("game"));
+	ls.setItem("game", JSON.stringify({ ...saved, p: saved.p.split(",").slice(0, 13).join(","), u: [] }));
+	game.load();
+	assert.equal(game.score(), "0-0");
+
+	// Dugout Relief's: ours from before can't be undone back over it.
+	game.run();
+	game.adoptScore("12-10");
+	assert.equal(game.score(), "12-10");
+	assert.equal(game.undo(), false);
+	game.newGame(true);
+	assert.equal(game.score(), "0-0");
+});
+
+// The same cases as dugout-relief's scripts/check-game-clock.mjs.
+test("game.js: one time limit at a time, each warning once", () => {
+	const start = 1_800_000_000, at = (min) => start + min * 60;
+	const limits = (noNew, stop, ...warn) => [noNew && at(noNew), stop && at(stop), warn.join()].join();
+	const said = (l) => {
+		const out = [];
+		for (let m = 1; m <= 130; m++) {
+			const due = game.timeLeft(l, at(m - 1), at(m))[1];
+			if (due) out.push(`${m}: ${due}`);
+		}
+		return out;
+	};
+	const both = limits(105, 120, 30, 15, 5);
+	assert.deepEqual(said(both), [
+		"75: No new inning in 30 min",
+		"90: No new inning in 15 min",
+		"100: No new inning in 5 min",
+		"105: No new inning",
+		"115: Hard stop in 5 min",
+		"120: Time's up",
+	]);
+	assert.deepEqual(said(limits("", 60, 10)), ["50: Hard stop in 10 min", "60: Time's up"]);
+	assert.deepEqual(said(limits(20, "")), ["20: No new inning"], "no warnings ticked");
+	assert.deepEqual(said(""), []);
+	assert.equal(game.timeLeft(both, at(70), at(93))[1], "No new inning in 12 min", "two missed: said as of now");
+	assert.equal(game.timeLeft(both, at(70), at(107))[1], "No new inning");
+	const shows = (l, m) => game.timeLeft(l, at(m), at(m))[0];
+	assert.equal(shows(both, 0), "105 min");
+	assert.equal(shows(both, 105), "Stop 15 min");
+	assert.equal(shows(both, 121), "Time's up");
+	assert.equal(shows(limits(1, ""), 9), "No new inning");
+	assert.equal(shows("", 0), undefined);
 });
 
 test("game.js: batting first keeps inning 1, undo/minusOne, offline newGame clears limits", () => {
@@ -1238,6 +1309,23 @@ test("link.js: page inning changes (baseball + softball + offline heard race)", 
 			at("1/0/0/0/1", 3, 35, { order: "12,7,,4" });
 			await waitFor(() => game.play.batting === 1 && waitReply);
 			assert.equal(newsLog.at(-1), link.NEWS.SIDE);
+
+			// Runs go both ways, quietly, and the time limits come from the phone.
+			game.run();
+			link.changed();
+			await sent();
+			assert.equal(posts.at(-1).score, "1-0");
+			const news = newsLog.length;
+			at("1/0/0/0/1", 3, 35, { order: "12,7,,4", score: "1-2", noNew: 1800000000, warnAt: "30,15,5" });
+			await waitFor(() => game.score() === "1-2" && waitReply);
+			assert.ok(newsLog.slice(news).every((n) => !n), "seen, not said");
+			assert.equal(link.limits, "1800000000,,30,15,5");
+			assert.equal(savedLink().limits, link.limits);
+			at("1/0/0/0/1", 3, 35, { order: "12,7,,4", stop: 1800000900, warnAt: "" });
+			await waitFor(() => link.limits === ",1800000900," && waitReply);
+			assert.equal(game.score(), "1-2", "a page that sends no score changes nothing");
+			at("1/0/0/0/1", 3, 35, { order: "12,7,,4" });
+			await waitFor(() => !link.limits && waitReply);
 
 			// Softball: an inning begun there with an out in it is the one we're in.
 			const soft = (inning, total) => pushFromPage(onPage({ pitcherNo: no + 1, sport: "softball", bands: "", total, inning, play: "0/0/0/1/0" }));

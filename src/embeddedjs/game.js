@@ -23,6 +23,7 @@ const NAME_LEN = 15; // characters
 const COUNT_MAX = 999;
 const UNDO_MAX = 12;
 // Bump when the saved shape changes: older saves are then dropped, not misread.
+// A key added at the end of PLAY_KEYS needs none: older saves read 0 there.
 const VERSION = 2;
 // localStorage on the watch is one 8 KB file: a play is saved as numbers in
 // this order, so the game and its undo history fit many times over. Yes and no
@@ -41,6 +42,7 @@ const PLAY_KEYS = Object.keys({
 	fieldedYet: 0,
 	up: 0,
 	batted: 0,
+	runs: 0,
 }); // not strings: the build shortens names, and these must match
 // count: pitches by the current pitcher, this game. batterFirst: the pitch
 // number of the current (or last) batter's first pitch. inning: the innings we
@@ -49,6 +51,7 @@ const PLAY_KEYS = Object.keys({
 // the plate, pitches don't count. fieldedYet: the first Take the field keeps
 // inning 1. up: who's at bat, from 0, or who leads off while we field.
 // batted: how far `up` has gone from the leadoff batter; 0, no one has batted.
+// runs: ours times 100, plus theirs: one number costs less memory than two.
 const unpack = (a) => {
 	const p = {};
 	for (let i = 0; i < PLAY_KEYS.length; i++) p[PLAY_KEYS[i]] = +a?.[i] || 0;
@@ -167,6 +170,49 @@ export function out() {
 	if (play.outs < 3) play.outs++;
 	write(1);
 	return play.outs >= 3 ? EV.THREE_OUTS : 0;
+}
+
+/** A run for whoever is at bat. */
+export function run() {
+	pushUndo();
+	play.runs += play.batting ? 100 : 1;
+	write(1);
+}
+
+/** The runs, ours first: "3-5". */
+export const score = () => `${(play.runs / 100) | 0}-${play.runs % 100}`;
+
+/** Dugout Relief's runs, as score() writes them. */
+export function adoptScore(text) {
+	if (text === score()) return;
+	const a = text.split("-");
+	play.runs = a[0] * 100 + +a[1];
+	dropHistory();
+	write(1);
+}
+
+/** Time left, from Dugout Relief's limits: "1800000000,1800000900,30,15,5" is
+ *  no new inning after, the hard stop (seconds since 1970, "" for none; the stop
+ *  is always the later), and the minutes to warn at. Only the next limit
+ *  counts. Returns what to show, and what came due since `was`; nothing
+ *  without limits. The same rules as Dugout Relief's gameClock.ts. */
+export function timeLeft(limits, was, now) {
+	const a = limits.split(",");
+	let at = +a[0], words = "No new inning", past = 0, due;
+	if (+a[1] && now >= at) {
+		if (at > was) due = words;
+		past = at;
+		at = +a[1];
+		words = "Hard stop";
+	}
+	if (!at) return [];
+	const left = `${Math.ceil((at - now) / 60)} min`, on = at > now;
+	const all = on ? `${words} in ${left}` : +a[1] ? "Time's up" : words;
+	for (let i = 1; i < a.length; i++) {
+		const t = at - (i > 1 ? a[i] * 60 : 0);
+		if (t > was && t <= now && t > past) due = all;
+	}
+	return [on ? (+a[1] === at ? `Stop ${left}` : left) : all, due];
 }
 
 /** A pitch counted by mistake; false at 0. */
@@ -289,6 +335,7 @@ export function takeBackPick() {
 	before = null;
 	was[0].up = play.up; // our batters went on meanwhile
 	was[0].batted = play.batted;
+	was[0].runs = play.runs;
 	play = was[0];
 	undoStack = was[1];
 	bringIn(was[2], was[3], was[4]);
