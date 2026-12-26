@@ -127,10 +127,11 @@ Never edit generated or build-output files (`src/c/mc.ffi.c`, `build/`,
 
 ## Verification before finishing
 
-1. Run unit tests: `npm test` (`node --test tests/watch.test.js`).
-2. Run dead-code check: `npm run knip` (update `knip.json` if adding or moving
-   entry/project modules).
-3. Build both watch targets when changing watch code or assets: `npm run build`.
-4. Visually verify UI changes in both emulators:
-   `pebble install --emulator emery` and `pebble install --emulator gabbro`.
-5. Keep unrelated working-tree files untouched unless asked.
+1. `just check` passes: Knip, unit tests, and a build for both watches. CI runs
+   the same thing, then fails if `src/embeddedjs/min/` isn't committed. While
+   working, `just test` takes seconds.
+2. Update `knip.json` if you add or move entry or project modules.
+3. For a UI change, look at both emulators: `just dev emery` and
+   `just dev gabbro`, then `just screen emery` saves `build/emery.png`. If an
+   install fails or hangs, run `just stop` and try again.
+4. Keep unrelated working-tree files untouched unless asked.

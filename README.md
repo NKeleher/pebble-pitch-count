@@ -85,27 +85,22 @@ back. Anyone else comes in on your phone, and the watch follows.
 Built with Pebble SDK 3, Moddable XS / Alloy (`projectType: "moddable"`), a
 small C FFI layer, and PebbleKit JS.
 
-### Prerequisites
-
-- Pebble SDK / `pebble` CLI with Moddable Alloy support for `emery` and `gabbro`
-- Node.js (for unit tests and Knip dead-code checks)
-
-### Build and run
+You need [just](https://just.systems) and [Homebrew](https://brew.sh). Then:
 
 ```bash
-npm ci
-npm run build
-pebble install --emulator emery
-pebble install --emulator gabbro
-pebble logs
+just pre-install   # once: Node, uv, and the Pebble SDK
+just install       # npm packages
+just dev           # build, and open the app on a Pebble Time 2 emulator
+just dev gabbro    # the same on a Pebble Time Round 2
+just logs          # follow the emulator's log (or: just logs gabbro)
+just stop          # stop the emulators
+just check         # everything CI runs
 ```
 
-### Tests and checks
-
-```bash
-npm test      # node --test tests/watch.test.js
-npm run knip  # check for unused files and exports
-```
+Without Homebrew, install Node.js, [uv](https://docs.astral.sh/uv/), and the
+Pebble SDK yourself. On Linux, the emulator also needs the SDL2 and PulseAudio
+libraries (`sudo apt install libsdl2-2.0-0 libpulse0`). `just` lists the other
+commands.
 
 ## Project layout
 
